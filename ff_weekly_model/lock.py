@@ -97,8 +97,38 @@ def step_parallel(jobs, fatal=True):
         print(f"\n  WARNING: {label} failed -- the projections ARE locked; re-run it when you can\n")
 
 
+def _archive_local(year, week):
+    """the scrape this lock just ran (ff_weekly_proj/*.csv, the workflow's "Fresh site scrape" step) ->
+    weekly/<yr>-wk<NN>, after the same schedule check as a CI artifact."""
+    src = os.path.join(ROOT, "ff_weekly_proj")
+    pairs = set()
+    with open(os.path.join(HERE, "data", "games.csv"), newline="", encoding="utf-8") as fh:
+        for g in csv.DictReader(fh):
+            if g["season"] == str(year) and g["week"] == str(week):
+                pairs |= {(g["home_team"], g["away_team"]), (g["away_team"], g["home_team"])}
+    fp = os.path.join(src, "espn_qb.csv")
+    if not os.path.exists(fp):
+        return False
+    with open(fp, newline="", encoding="utf-8-sig") as fh:
+        rows = [r for r in csv.DictReader(fh) if r.get("Team") and r.get("Opp")]
+    hits = sum(1 for r in rows if (r["Team"], r["Opp"].lstrip("@")) in pairs)
+    if not rows or hits < 0.8 * len(rows):
+        print(f"  fresh scrape is not week {week} ({hits}/{len(rows)}) -- using the CI artifact")
+        return False
+    dest = os.path.join(ROOT, "ff_weekly_proj", "weekly", f"{year}-wk{week:02d}")
+    os.makedirs(dest, exist_ok=True)
+    n = 0
+    for f in glob.glob(os.path.join(src, "*.csv")):
+        shutil.copy(f, dest)
+        n += 1
+    print(f"  archived this lock's fresh scrape ({n} files, {hits}/{len(rows)} QBs match week {week})")
+    return True
+
+
 def archive_site_projections(year, week):
     """Newest CI artifact -> weekly/<yr>-wk<NN>, verified against the schedule."""
+    if os.environ.get("FRESH_SCRAPE") == "1" and _archive_local(year, week):
+        return True
     # newest FINISHED run (2026-11-25: a rerun at 4:10 PM caught the scrape still running -- "no valid
     # artifacts found to download" -- and kept the older copy)
     run_id = subprocess.run(["gh", "run", "list", "--workflow", "fetch_weekly_projections.yml", "--status", "success",

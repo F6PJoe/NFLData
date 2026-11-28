@@ -115,6 +115,41 @@ jobs:
             python refresh_inputs.py --year $Y
           fi
 
+      - name: Fresh site scrape before a lock   # 2026-11-28 Joe - more scrape times leading up to game time
+        if: steps.gate.outputs.what == 'lock'
+        env:
+          FTN_EMAIL:                    ${{ secrets.FTN_EMAIL }}
+          FTN_PASSWORD:                 ${{ secrets.FTN_PASSWORD }}
+          DRAFTSHARKS_EMAIL:            ${{ secrets.DRAFTSHARKS_EMAIL }}
+          DRAFTSHARKS_PASSWORD:         ${{ secrets.DRAFTSHARKS_PASSWORD }}
+          FANTASYDATA_EMAIL:            ${{ secrets.FANTASYDATA_EMAIL }}
+          FANTASYDATA_PASSWORD:         ${{ secrets.FANTASYDATA_PASSWORD }}
+          FOR4FOR4_EMAIL:               ${{ secrets.FOR4FOR4_EMAIL }}
+          FOR4FOR4_PASSWORD:            ${{ secrets.FOR4FOR4_PASSWORD }}
+          FANTASYLIFE_EMAIL:            ${{ secrets.FANTASYLIFE_EMAIL }}
+          FANTASYLIFE_PASSWORD:         ${{ secrets.FANTASYLIFE_PASSWORD }}
+          FANTASYLIFE_FIREBASE_API_KEY: ${{ secrets.FANTASYLIFE_FIREBASE_API_KEY }}
+          GSA: ${{ secrets.GOOGLE_SERVICE_ACCOUNT }}
+        continue-on-error: true
+        working-directory: ff_weekly_proj
+        run: |
+          pip install -q -r requirements.txt
+          cat > .env <<EOF2
+          FTN_EMAIL=${FTN_EMAIL}
+          FTN_PASSWORD=${FTN_PASSWORD}
+          DRAFTSHARKS_EMAIL=${DRAFTSHARKS_EMAIL}
+          DRAFTSHARKS_PASSWORD=${DRAFTSHARKS_PASSWORD}
+          FANTASYDATA_EMAIL=${FANTASYDATA_EMAIL}
+          FANTASYDATA_PASSWORD=${FANTASYDATA_PASSWORD}
+          FOR4FOR4_EMAIL=${FOR4FOR4_EMAIL}
+          FOR4FOR4_PASSWORD=${FOR4FOR4_PASSWORD}
+          FANTASYLIFE_EMAIL=${FANTASYLIFE_EMAIL}
+          FANTASYLIFE_PASSWORD=${FANTASYLIFE_PASSWORD}
+          FANTASYLIFE_FIREBASE_API_KEY=${FANTASYLIFE_FIREBASE_API_KEY}
+          EOF2
+          printf '%s' "$GSA" > ../triple-baton-456523-e4-b9ec3cbd6e3d.json
+          timeout 600 python run_all.py && echo "FRESH_SCRAPE=1" >> "$GITHUB_ENV"
+
       - name: Lock
         if: steps.gate.outputs.what == 'lock'
         working-directory: ff_weekly_model
