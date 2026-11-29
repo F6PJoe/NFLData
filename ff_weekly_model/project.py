@@ -222,6 +222,13 @@ WX_CUTS = {"wind15": 0.085, "wind10": 0.06, "cold": 0.015}
 # RAIN_SCALE x these cuts: passing + receiving yards, rushing yards, and every TD (pass / rec / rush). None = off.
 RAIN_SCALE = 0.5   # ADOPTED 2026-11-26 (Joe: "go for what you recommend"): +.0003/-.0019/-.0057, passes outright
 RAIN_CUTS = {2.0: (0.04, 0.04, 0.08), 6.0: (0.13, 0.07, 0.25)}    # rain mm -> (pass yds, rush yds, TDs)
+# GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
+# sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
+# gusts 25-35 (170) ypa .93, pass TD .84, TDs .81. GUST_SCALE x (GUST_CUTS pass+rec yds, pass+rec TDs) when the
+# game's gusts reach GUST_MIN mph and sustained wind is 10+ (15+ already has the wind rule's cut). None = off.
+GUST_SCALE = None
+GUST_MIN = 25.0
+GUST_CUTS = (0.07, 0.15)
 PLAYS_TOTAL_W = 0.65
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
@@ -1640,10 +1647,11 @@ def load_games(year):
                 if not (r.get("temp") or "").strip() and w_.get("temp") not in (None, ""):
                     temp = float(w_["temp"])
             rain = float(w_["rain_mm"]) if w_ and w_.get("rain_mm") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
+            gust = float(w_["gust"]) if w_ and w_.get("gust") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
             # margin = expected points for minus against (positive = favoured)
-            out[(r["home_team"], wk)] = {"implied": tot / 2 + spr / 2, "wind": wind, "rain": rain,
+            out[(r["home_team"], wk)] = {"implied": tot / 2 + spr / 2, "wind": wind, "rain": rain, "gust": gust,
                                          "temp": temp, "margin": spr, "opp": r["away_team"]}
-            out[(r["away_team"], wk)] = {"implied": tot / 2 - spr / 2, "wind": wind, "rain": rain,
+            out[(r["away_team"], wk)] = {"implied": tot / 2 - spr / 2, "wind": wind, "rain": rain, "gust": gust,
                                          "temp": temp, "margin": -spr, "opp": r["home_team"]}
     return out
 
@@ -4967,6 +4975,18 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 for k in ("rec_yds", "pass_yds"):
                     if k in v:
                         v[k] *= f_
+    if GUST_SCALE:
+        for pid, v in out.items():
+            tm_ = (raw.get(pid) or (qraw.get(pid) if qb_patt is not None else None) or (None,))[0]
+            g_ = games.get((tm_, week)) if tm_ else None
+            if g_ and (g_.get("gust") or 0.0) >= GUST_MIN and 10.0 <= (g_.get("wind") or 0.0) < 15.0:
+                py_, td_ = (1 - GUST_SCALE * c for c in GUST_CUTS)
+                for k in ("rec_yds", "pass_yds"):
+                    if k in v:
+                        v[k] *= py_
+                for k in ("pass_td", "rec_td"):
+                    if k in v:
+                        v[k] *= td_
     if RAIN_SCALE:
         for pid, v in out.items():
             tm_ = (raw.get(pid) or (qraw.get(pid) if qb_patt is not None else None) or (None,))[0]

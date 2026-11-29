@@ -1737,3 +1737,11 @@ RAIN (rain mm over the game's 3 hours, vs the team's own season avg, wind <15): 
   .5   +.0003/-.0019/-.0057 (-.0027/-.0089)   QB +.006/-.005/-.021
   .75  +.0007/-.0026/-.0080 (-.0034/-.0129)   QB +.010/-.007/-.030
   1.0  +.0012/-.0033/-.0098 (-.0035/-.0166)   QB +.014/-.008/-.037
+
+## 2026-11-29 WIND GUSTS (GUST_SCALE) -- FAILS, off
+Joe: "lots of weather today, especially some wind issues". Dry games, sustained 10-15 mph: gusts <25 ypa 1.00 pass TD
+.98 (246); gusts 25-35 ypa .93 pass TD .84 TDs .81 (170). Rule: gusts >= GUST_MIN with wind 10-15 -> pass/rec yds
+-7%, pass/rec TDs -15% x scale. vs cur8 (rain .5 in), ALL 2024/2025/2026:
+  .5 @25 +.0002/+.0001/+.0006   1.0 @25 +.0005/+.0005/+.0030   .5 @30 -.0006/+.0010/+.0000   1.0 @30 -.0015/+.0021/+.0002
+No version helps -- the Vegas total (which drives our TDs / plays) likely prices a windy forecast already; the gust
+effect in raw team totals does not add to the model. Sustained-wind rule unchanged.
