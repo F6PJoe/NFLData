@@ -1745,3 +1745,12 @@ Joe: "lots of weather today, especially some wind issues". Dry games, sustained 
   .5 @25 +.0002/+.0001/+.0006   1.0 @25 +.0005/+.0005/+.0030   .5 @30 -.0006/+.0010/+.0000   1.0 @30 -.0015/+.0021/+.0002
 No version helps -- the Vegas total (which drives our TDs / plays) likely prices a windy forecast already; the gust
 effect in raw team totals does not add to the model. Sustained-wind rule unchanged.
+
+## 2026-11-29 RUNNING QBs IN BAD WEATHER (RUNQB_MIN / RUNQB_BOOST) -- tiny, off pending Joe
+Joe on Watson: "Do QBs that scramble/run more take less of a hit". QB starts 2021-26 vs own avg, bad weather (rain 2+
+or wind 15+): runners (6+ car/g) total 1.00 (pass .95, rush 1.08; 56 starts), middle .90, pocket .90.
+vs cur9, ALL 2024/2025/2026 (QB):
+  rushing exempt from rain cut, 6+ car   -.0000/+.0001/-.0002 (QB -.0001/+.0004/-.0014)   5+ car same
+  exempt + 4% rush boost, 6+             -.0001/+.0003/-.0005 (QB -.0008/+.0019/-.0034)
+  exempt + 8% rush boost, 6+             -.0002/+.0005/-.0007 (QB -.0014/+.0036/-.0054)   5+ ~same
+Few games qualify (runner QBs in rain/15+ wind); all within noise, 2025 a hair worse with a boost.

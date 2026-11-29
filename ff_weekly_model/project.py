@@ -226,6 +226,13 @@ RAIN_CUTS = {2.0: (0.04, 0.04, 0.08), 6.0: (0.13, 0.07, 0.25)}    # rain mm -> (
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
 # gusts 25-35 (170) ypa .93, pass TD .84, TDs .81. GUST_SCALE x (GUST_CUTS pass+rec yds, pass+rec TDs) when the
 # game's gusts reach GUST_MIN mph and sustained wind is 10+ (15+ already has the wind rule's cut). None = off.
+# RUNNING QBs IN BAD WEATHER (test, 2026-11-29, Joe on Watson: "Do QBs that scramble/run more take less of a hit").
+# QB starts 2021-26 vs his own season avg, bad weather (rain 2+ mm or wind 15+): runners (6+ carries/g) pass pts .95,
+# rush pts 1.08, total 1.00 (56); middle (4-6) total .90; pocket total .90. RUNQB_MIN: a QB projected for this many
+# carries counts as a runner -- his rushing is left out of the rain cut, and RUNQB_BOOST raises his carries /
+# rushing yards / rushing TDs by that share in bad weather. None = off.
+RUNQB_MIN = None
+RUNQB_BOOST = None
 GUST_SCALE = None
 GUST_MIN = 25.0
 GUST_CUTS = (0.07, 0.15)
@@ -4975,6 +4982,15 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 for k in ("rec_yds", "pass_yds"):
                     if k in v:
                         v[k] *= f_
+    if RUNQB_MIN and RUNQB_BOOST:
+        for pid, v in out.items():
+            if pid not in qraw or v.get("rush_att", 0.0) < RUNQB_MIN:
+                continue
+            g_ = games.get((qraw[pid][0], week))
+            if g_ and ((g_.get("rain") or 0.0) >= 2.0 or (g_.get("wind") or 0.0) >= 15.0):
+                for k in ("rush_att", "rush_yds", "rush_td"):
+                    if k in v:
+                        v[k] *= 1 + RUNQB_BOOST
     if GUST_SCALE:
         for pid, v in out.items():
             tm_ = (raw.get(pid) or (qraw.get(pid) if qb_patt is not None else None) or (None,))[0]
@@ -4998,6 +5014,13 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     cut_ = c_
             if cut_:
                 py_, ry_, td_ = (1 - RAIN_SCALE * c for c in cut_)
+                if RUNQB_MIN and pid in qraw and v.get("rush_att", 0.0) >= RUNQB_MIN:
+                    for k in ("rec_yds", "pass_yds"):
+                        if k in v:
+                            v[k] *= py_
+                    if "pass_td" in v:
+                        v["pass_td"] *= td_
+                    continue
                 for k in ("rec_yds", "pass_yds"):
                     if k in v:
                         v[k] *= py_
