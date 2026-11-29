@@ -54,6 +54,10 @@ def _manifest():
 
 def pull(quiet=False):
     _ensure_clone()
+    # the clone is only a mirror: anything left uncommitted from an interrupted push is dropped (2026-11-29:
+    # leftovers blocked the pull); a push re-copies the laptop's files anyway
+    _git("checkout", "--", ".", check=False)
+    _git("clean", "-fdq", "state", check=False)
     _git("pull", "-q", "--rebase", "--autostash")
     st = os.path.join(CLONE, "state")
     man = _manifest()
