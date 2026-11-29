@@ -408,7 +408,15 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         # bench (Jordan Mason MIN wk7 2026: off IR, Questionable, listed 4th
         # on the chart while on reserve, so "no snaps in wk6, 4th" removed him)
         tm_ = candidates[pid]
-        if tm_ in snap_week and live_rank(pid) >= 3 and not returning(pid):
+        # ...and a player who MOVES UP because someone ahead of him is out this week is not "3rd or deeper"
+        # by last week's standard (2026-11-29, Joe: "abdullah is on the roster, why would he not show up?" --
+        # Tuten OUT, Abdullah 4th -> 3rd, no snaps in wk11 as the 4th back -> removed; the sites gave him ~5
+        # carries as Rodriguez's early-down backup). One step deeper is allowed for each such absence.
+        moved_ = 0
+        if positions and pid in positions:
+            moved_ = sum(1 for q, t in candidates.items() if q != pid and t == tm_ and q in gone
+                         and positions.get(q) == positions[pid] and depth_rank.get(q, 99) < depth_rank.get(pid, 1))
+        if tm_ in snap_week and live_rank(pid) >= 3 + moved_ and not returning(pid):
             # ...nor for a player TRADED in: no snaps in his new team's last game is the trade,
             # not the bench (Keenan Allen IND -> SF wk10 2026: 56% of IND's snaps in wk9, listed
             # 4th on SF's chart -> removed). Snaps for ANY team in its last game count.
