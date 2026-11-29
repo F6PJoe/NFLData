@@ -116,7 +116,8 @@ jobs:
           fi
 
       - name: Fresh site scrape before a lock   # 2026-11-28 Joe - more scrape times leading up to game time
-        if: steps.gate.outputs.what == 'lock'
+        # first lock ("12 <kickoff>") and final lock only -- re-locks on calls / news skip the 3-minute scrape
+        if: steps.gate.outputs.what == 'lock' && !startsWith(steps.gate.outputs.key, 'calls') && !startsWith(steps.gate.outputs.key, 'news')
         env:
           FTN_EMAIL:                    ${{ secrets.FTN_EMAIL }}
           FTN_PASSWORD:                 ${{ secrets.FTN_PASSWORD }}
@@ -173,5 +174,6 @@ jobs:
           git add -A
           git diff --cached --quiet && exit 0
           git commit -q -m "cloud ${{ steps.gate.outputs.what }} wk${W} $(date '+%a %m-%d %H:%M ET')"
-          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase; done
+          # a laptop rerun may have pushed the same files: the cloud's newer run wins (-X theirs = the commit being replayed)
+          for i in 1 2 3; do git push -q && exit 0; git pull -q --rebase -X theirs || { git checkout --theirs . 2>/dev/null; git add -A; GIT_EDITOR=true git rebase --continue; }; done
           exit 1
