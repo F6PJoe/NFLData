@@ -59,8 +59,17 @@ def output_checks(year, week):
     outs = [r["player"] for r in rows if review.get(r["player_id"]) == 0.0 and num(r["half_ppr"]) > 0]
     res.append((not outs, "nobody marked OUT is projected", ", ".join(outs)))
 
+    # ...unless his OWN games say so (2026-12-01: Deebo Samuel SF, 1-5 carries a game, 5 in wk12, projected 3.0 --
+    # the check stopped every week-13 refresh). Allowed up to 1.5 x his carries per game this season + 1.
+    own_car = collections.defaultdict(list)
+    sp_ = os.path.join(DATA, f"stats_player_week_{year}.csv")
+    if os.path.exists(sp_):
+        for r in csv.DictReader(open(sp_, encoding="utf-8")):
+            if int(r["week"]) < week and r.get("season_type", "REG") == "REG":
+                own_car[r["player_id"]].append(num(r["carries"]))
+    allow = lambda pid: 1.5 * (sum(own_car[pid]) / len(own_car[pid])) + 1.0 if own_car.get(pid) else 0.0
     wr_car = [f"{r['player']} {num(r['rush_att']):.1f}" for r in rows
-              if r["pos"] in ("WR", "TE") and num(r["rush_att"]) > 2.5]
+              if r["pos"] in ("WR", "TE") and num(r["rush_att"]) > max(2.5, allow(r["player_id"]))]
     res.append((not wr_car, "no WR/TE with real carries (2.5+)", ", ".join(wr_car)))
 
     rb = collections.defaultdict(list)

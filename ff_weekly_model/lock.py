@@ -201,11 +201,20 @@ def main():
     nocalls = os.path.join(HERE, "data", f"projections_{y}_wk{int(w):02d}_nocalls.csv")
     step_parallel([(f"projections ({name})", [py, "project.py", "--year", y, "--week", w, "--live"]
                     + ([] if name == "current" else ["--version", name])) for name in project.VARIANTS])
-    step("known-case checks", py, "check_projections.py", "--year", y, "--week", w)
+    # a refresh (no freeze) is never blocked by a check -- it still publishes, and the sheet says which check
+    # failed; only a LOCK stops before freezing (2026-12-01: a WR carries check held every wk13 refresh)
+    if args.no_freeze:
+        r_ = subprocess.run([py, "check_projections.py", "--year", y, "--week", w], cwd=HERE)
+        RUN["check_failed"] = r_.returncode != 0
+        print("\n  == known-case checks" + ("  (FAILED -- refresh continues; see above)" if r_.returncode else ""))
+    else:
+        step("known-case checks", py, "check_projections.py", "--year", y, "--week", w)
     if not args.no_freeze:
         step("freeze", py, "score_week.py", "--year", y, "--week", w, "--freeze")
     review_book.set_last_run(_what(), ("LOCKED -- frozen for every game not yet started" if not args.no_freeze
-                                       else "OK -- projections updated (not a lock)") + "; all checks passed")
+                                       else "OK -- projections updated (not a lock)")
+                             + ("; a known-case CHECK FAILED -- see the run log" if RUN.get("check_failed")
+                                else "; all checks passed"))
     step_parallel([("model only (no calls)", [py, "project.py", "--year", y, "--week", w, "--live",
                                               "--ignore-sheet", "--out", nocalls]),
                    ("comparison workbook", [py, "build_comparison_xlsx.py", "--year", y, "--week", w]),
