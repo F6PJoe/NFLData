@@ -226,6 +226,20 @@ def main():
             cells.append(f"{rm:.2f} ({st.mean(r[k] - r['a'] for r in g):+.2f})")
         print(f"  {glabel:<14}{len(g):>4}" + "".join(f"{c:>18}" for c in cells))
 
+    # EVERY SOURCE BY POSITION (2026-12-01, Joe: "how were we per positions in comparison?")
+    print("\n  every source by position -- RMSE, best first")
+    allk = ["consensus", "OURS current"] + (["ETR"] if etr else []) + list(src)
+    for p_ in ("QB", "RB", "WR", "TE"):
+        g = [r for r in table if r["pos"] == p_]
+        cells = []
+        for k in allk:
+            v = [(r[k], r["a"]) for r in g if r.get(k) is not None]
+            if len(v) >= 0.8 * len(g):
+                cells.append((math.sqrt(sum((x - y) ** 2 for x, y in v) / len(v)), k))
+        cells.sort()
+        print(f"  {p_} ({len(g)}): " + ", ".join(f"{i + 1}. {k.replace('OURS current', 'OURS')} {rm:.2f}"
+                                               for i, (rm, k) in enumerate(cells)))
+
     # ranking order: did we put the players in the right ORDER, whatever the
     # point levels? (rank correlation, 1.0 = perfect order) and start/sit
     # pairs (two players at a position: how often the one ranked higher
