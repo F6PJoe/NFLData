@@ -45,6 +45,49 @@ CACHE_FILE = "games.csv.gz"
 FIELDNAMES = ["Week", "Team", "Opp", "Home", "Kickoff"]
 
 
+def download_verified(url, path, parse, attempts=3):
+    """Download, VERIFY it parses, then replace the cache -- in that order.
+
+    Both halves are here because of a real failure on 2026-12-01: GitHub
+    served a 430-byte XML error page instead of games.csv.gz, the old code
+    wrote it straight to the cache and then blew up on gzip.BadGzipFile.
+    Worse than the crash was the leftover: the cache is age-checked, so
+    that XML would have been served as "fresh" to every run for the next
+    12 hours, including Joe's noon Tuesday refresh.
+
+    So: retry a transient failure, parse into a temp file first, and only
+    move it over the good cache once it actually reads. A bad download now
+    leaves the previous good copy untouched.
+    """
+    import os as _os
+    import tempfile as _tf
+    import time as _t
+    last = None
+    for i in range(attempts):
+        try:
+            resp = requests.get(url, timeout=120)
+            resp.raise_for_status()
+            fd, tmp = _tf.mkstemp(dir=_os.path.dirname(path) or ".", suffix=".part")
+            with _os.fdopen(fd, "wb") as f:
+                f.write(resp.content)
+            try:
+                df = parse(tmp)                 # must raise if it isn't what we expect
+            except Exception:
+                _os.unlink(tmp)
+                raise
+            _os.replace(tmp, path)              # atomic; only after it parsed
+            return df
+        except Exception as e:
+            last = e
+            if i < attempts - 1:
+                wait = 2 ** i
+                print(f"[retry] {type(e).__name__} downloading "
+                      f"{url.rsplit('/', 1)[-1]} -- attempt {i + 1}/{attempts}, "
+                      f"waiting {wait}s")
+                _t.sleep(wait)
+    raise last
+
+
 def fetch_schedule(max_age_hours=12):
     """Download the schedule file, re-using a recent local copy.
 
@@ -63,14 +106,17 @@ def fetch_schedule(max_age_hours=12):
         if fresh:
             print(f"Using cached schedule ({age.total_seconds()/3600:.1f}h old).")
 
+    def _parse(f):
+        df = pd.read_csv(f, compression="gzip", low_memory=False)
+        if "season" not in df.columns or df.empty:
+            raise ValueError("schedule file parsed but has no season column")
+        return df
+
     if not fresh:
         print("Downloading schedule from nflverse...")
-        resp = requests.get(SCHEDULE_URL, timeout=60)
-        resp.raise_for_status()
-        with open(path, "wb") as f:
-            f.write(resp.content)
+        return download_verified(SCHEDULE_URL, path, _parse)
 
-    return pd.read_csv(path, compression="gzip", low_memory=False)
+    return _parse(path)
 
 
 def build_rows(games, season, week):

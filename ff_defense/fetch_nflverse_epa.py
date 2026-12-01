@@ -63,6 +63,9 @@ K_OFFENSE = 350
 FIELDNAMES = ["Rank", "Team", "OffEpaAdj", "OffEpaRaw", "Plays"]
 
 
+from fetch_schedule import download_verified
+
+
 def fetch_pbp(year, max_age_hours=6, extra_cols=()):
     """Download the season's play-by-play, re-using a recent local copy.
 
@@ -83,10 +86,17 @@ def fetch_pbp(year, max_age_hours=6, extra_cols=()):
 
     if not fresh:
         print(f"Downloading {year} play-by-play from nflverse...")
-        resp = requests.get(PBP_URL.format(year=year), timeout=120)
-        resp.raise_for_status()
-        with open(path, "wb") as f:
-            f.write(resp.content)
+        # Same verified download as fetch_schedule.py: nflverse is served
+        # from GitHub releases, which handed back an XML error page instead
+        # of a .gz on 2026-12-01. Writing that straight to the cache poisons
+        # it for the whole 6h freshness window.
+        def _probe(f):
+            df = pd.read_csv(f, compression="gzip", low_memory=False, nrows=5,
+                             usecols=["season", "week", "posteam"])
+            if df.empty:
+                raise ValueError("pbp file parsed but is empty")
+            return df
+        download_verified(PBP_URL.format(year=year), path, _probe)
 
     # extra_cols lets other scripts (fetch_def_rating.py) reuse this loader
     # and its cache without pulling the whole 400-column file.
