@@ -188,6 +188,11 @@ def main():
 
     # written to a temp file and swapped in, so a crash never leaves half a
     # sheet; if Joe has it open in Excel the swap fails and NOTHING changes
+    # Sleeper / ESPN team codes -> the model's (2026-12-01: Higbee's row said "LAR", so the LA tab never showed
+    # him and Joe could not make his call)
+    _TM = {"LAR": "LA", "WSH": "WAS", "JAC": "JAX", "LVR": "LV", "SDG": "LAC", "OAK": "LV", "STL": "LA"}
+    for e in q:
+        e["team"] = _TM.get(e.get("team"), e.get("team"))
     tmp = dest + ".tmp"
     with open(tmp, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
