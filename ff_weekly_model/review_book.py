@@ -340,12 +340,13 @@ def write_teams(ws, year, week, order, games, now, sty):
              "QB own passing: % of the team's passing yards and catches built on THIS week's QB's own passing "
              "instead of what his receivers did with earlier QBs (model 25%; 100 = all him -- a new, better QB).",
              "Lines do NOT carry to next week -- each week's tab starts from that week's sheet. "
+             "Model pass rate = what the projections use THIS week (team history + QB style + game script + wind). "
              "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
              "as FAVOURITE / UNDERDOG (games in brackets).")
     for i, t in enumerate(lines):
         ws.cell(2 + i, 1, t).font = BF
     hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Note",
-           "Season pass rate", "Trailing", "Leading", "As favorite", "As underdog",
+           "Season pass rate", "Model pass rate", "Trailing", "Leading", "As favorite", "As underdog",
            "Model plays", "Model pass att", "Model runs", "Locked"]
     HR = 6
     for j, h in enumerate(hdr, 1):
@@ -362,6 +363,10 @@ def write_teams(ws, year, week, order, games, now, sty):
         sp = season.get(tm)
         vals = [tm, gm.get("opp", "")] + [_sheet_num_safe(a_.get(k, "")) for _, k in TEAM_INPUTS] + [
             round(100 * sp[0] / sp[1]) if sp and sp[1] else None,
+            # the model's own pass rate THIS week (2026-12-03, Joe: "is the season pass rate ... the one being used"):
+            # its plays that are not runs (dropbacks = pass attempts + sacks + scrambles)
+            round(100 * (1 - (_num(v_.get("nonqb_rush")) + _num(v_.get("qb_rush"))) / _num(v_["plays"])))
+            if _num(v_.get("plays")) else None,
             (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
             (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
             round(_num(v_.get("plays")), 1) if v_.get("plays") else None,
@@ -375,7 +380,7 @@ def write_teams(ws, year, week, order, games, now, sty):
                 c.fill = LOCK
             elif hdr[j - 1] in [n for n, _ in TEAM_INPUTS]:
                 c.fill, c.border = INPUT, BOX
-    for col, wd in zip("ABCDEFGHIJKLMNOP", (7, 6, 10, 8, 11, 13, 60, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
+    for col, wd in zip("ABCDEFGHIJKLMNOPQ", (7, 6, 10, 8, 11, 13, 60, 11, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = ws.cell(HR + 1, 2)
     ws.sheet_properties.tabColor = "375623"
