@@ -1781,3 +1781,8 @@ rebuilt through wk12: 2026 storms wk2 CHI/MIN, wk5 CLE/NYJ, wk8 ATL/TB, wk12 BUF
   all .25 -.0018/+.0007/+.0009   all 0 -.0029/+.0009/+.0014   rain 2+ -.0010/+.0016/+.0001   wind 12+ -.0009/-.0007/+.0014
   WR ONLY 0 (storm games dropped from WR efficiency)  -.0052/-.0006/-.0007  (QB -.0058/-.0012/-.0018) -- passes
   WR only .25 -.0035/-.0004/-.0005   WR only .5 -.0024/+.0002/-.0001
+
+## 2026-12-03 EXCEPTION LIST: WHERE THE EXTRA TARGETS COME FROM -- EXLIST_TAKE .5 ADOPTED
+Joe on DeVonta Smith (+2.6 targets from the list, Milton unchanged): "taking away from other WR/TE/RB too ... use both?"
+vs cur13 ALL 2024/2025/2026: to QB -.0004/+.0020/-.0010 (QB +.0138 in 2025) | take all -.0006/-.0011/+.0003 |
+take half -.0004/-.0006/+.0000 (ADOPTED) | half take + rest to QB -.0008/+.0003/-.0005 (QB 2025 +.0065).

@@ -589,6 +589,13 @@ EXLIST_ADD = (5, 0.75, 1.0)   # 5 games, 2026-11-18 (Joe: "is 6+ games too many?
 EXLIST_N = 6
 EXLIST_REM = 1
 EXLIST_MIN_PTS = 3.0
+# WHERE THE LIST'S EXTRA TARGETS COME FROM (test, 2026-12-03, Joe on DeVonta Smith +2.6 targets while Milton did not
+# move: "maybe we should look at it taking away from other WR/TE/RB too. perhaps have it use both?"). EXLIST_TAKE:
+# that share of the added targets (and their catches / yards / TDs, at each teammate's own rates) is taken from his
+# WR/TE/RB teammates by their targets; EXLIST_TO_QB: the rest (new volume) adds its yards / TDs to his QB(s).
+# None / None = the adopted add-only list.
+EXLIST_TAKE = 0.5   # ADOPTED 2026-12-03 (Joe: "sure lets go for it"): -.0004/-.0006/+.0000; to-QB failed 2025
+EXLIST_TO_QB = None
 EXLIST_POS = ("WR", "RB")
 # THE CUT SIDE ON ITS OWN (test, 2026-11-25, Joe on BTJ: "why not make this part of the exceptions"). The same
 # rules mirrored: ON after EXLIST_HI_ADD[0]+ games UNDER his projected targets in [1]+ of them by [2]+ on
@@ -3356,8 +3363,9 @@ def exlist_record(st, week, misses):
             st["hist"][pid].append((week, ta - tp))
 
 
-def exlist_apply(proj, adds):
-    """Add targets at his own projected catch rate / yards / TDs per target. Returns {pid: (tgt, pts) added}."""
+def exlist_apply(proj, adds, team_of=None, pos_of=None):
+    """Add targets at his own projected catch rate / yards / TDs per target. Returns {pid: (tgt, pts) added}.
+    EXLIST_TAKE / EXLIST_TO_QB (with team_of / pos_of): where the extra volume comes from."""
     done = {}
     for pid, add in adds.items():
         v = proj.get(pid)
@@ -3367,11 +3375,38 @@ def exlist_apply(proj, adds):
         before = points(v, None)
         f_ = max((t + add) / t, 0.3)
         v = dict(v)
+        old_ = {k: v.get(k, 0.0) for k in ("targets", "rec", "rec_yds", "rec_td")}
         for k in ("targets", "rec", "rec_yds", "rec_td"):
             if k in v:
                 v[k] = v[k] * f_
         proj[pid] = v
         done[pid] = (add, points(v, None) - before)
+        if team_of is None or pos_of is None or not (EXLIST_TAKE or EXLIST_TO_QB):
+            continue
+        tm_ = team_of.get(pid)
+        gain_ = {k: v.get(k, 0.0) - old_[k] for k in old_}
+        take_ = min(max(EXLIST_TAKE or 0.0, 0.0), 1.0)
+        mates_ = [q for q in proj if q != pid and team_of.get(q) == tm_ and pos_of.get(q) in ("WR", "TE", "RB")
+                  and proj[q].get("targets", 0.0) > 0]
+        mt_ = sum(proj[q]["targets"] for q in mates_)
+        if take_ and mt_ > 0:
+            cut_ = min(take_ * gain_["targets"], 0.5 * mt_)
+            for q in mates_:
+                fq_ = 1 - cut_ / mt_
+                proj[q] = dict(proj[q])
+                for k in ("targets", "rec", "rec_yds", "rec_td"):
+                    if k in proj[q]:
+                        proj[q][k] *= fq_
+        if EXLIST_TO_QB:
+            share_ = 1 - take_
+            qbs_ = [q for q in proj if team_of.get(q) == tm_ and pos_of.get(q) == "QB"]
+            qy_ = sum(proj[q].get("pass_yds", 0.0) for q in qbs_)
+            for q in qbs_:
+                if qy_ > 0:
+                    w_ = proj[q].get("pass_yds", 0.0) / qy_
+                    proj[q] = dict(proj[q])
+                    proj[q]["pass_yds"] = proj[q].get("pass_yds", 0.0) + share_ * gain_["rec_yds"] * w_
+                    proj[q]["pass_td"] = proj[q].get("pass_td", 0.0) + share_ * gain_["rec_td"] * w_
     return done
 
 
@@ -6146,7 +6181,7 @@ def main():
                 cand_ = {pid_: (pos.get(pid_), points(v_, pos.get(pid_))) for pid_, v_ in proj.items()
                          if pid_ not in called_}
                 adds_ = exlist_check(st_, args.week, cand_)
-                done_ = exlist_apply(proj, adds_)
+                done_ = exlist_apply(proj, adds_, active, pos)
                 globals()["_EXLIST_LAST"] = []
                 for pid_ in sorted(st_["on"], key=lambda q: -done_.get(q, (0, 0))[1]):
                     if pid_ not in cand_:
@@ -6371,7 +6406,9 @@ def main():
                                       proj[r["player_id"]].get("targets", 0.0), num(r["targets"]))
                      for r in by_week[w] if r["player_id"] in proj}
             proj = dict(proj)
-            exlist_apply(proj, exlist_check(_exst, w, {k: (v[0], v[1]) for k, v in raw_x.items()}))
+            exlist_apply(proj, exlist_check(_exst, w, {k: (v[0], v[1]) for k, v in raw_x.items()}),
+                         {r["player_id"]: r["team"] for r in by_week[w]},
+                         {r["player_id"]: r["position"] for r in by_week[w]})
             exlist_record(_exst, w, {k: (v[1], v[2], v[3]) for k, v in raw_x.items()})
         for r in by_week[w]:
             pid = r["player_id"]
