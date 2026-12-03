@@ -269,6 +269,34 @@ TEAM_RZ_TRIP_W = None
 # BLOWOUT TDs (test, 2026-12-02, Joe on Nix / Darnold: big favorites run out the clock). A favourite by more than
 # BLOWOUT_MIN moves BLOWOUT_W x (margin - BLOWOUT_MIN) / 10 of its passing TDs to its backs (cap 30%). None = off.
 BLOWOUT_W = None
+# STORM GAMES IN HISTORY (test, 2026-12-03, Joe on Downs / KC@BUF: one storm drags a player's efficiency for
+# weeks). A game his team played in heavy rain (STORM_RAIN+ mm) or wind (STORM_WIND+ mph) counts STORM_EFF_W of
+# a game in his efficiency (catch rate, yards / TDs per touch). None = off.
+STORM_EFF_W = None
+STORM_RAIN = 6.0
+STORM_WIND = 15.0
+STORM_POS = ("RB", "WR", "TE")
+_STORM = None
+
+
+def _storm_games():
+    """{(season, week, team)} played in a storm -- weather_hist.csv (archive) + nflverse wind."""
+    global _STORM
+    if _STORM is None:
+        _STORM = set()
+        hp = os.path.join(DATA, "weather_hist.csv")
+        if os.path.exists(hp):
+            for r in csv.DictReader(open(hp, encoding="utf-8")):
+                if num(r.get("rain_mm")) >= STORM_RAIN or num(r.get("wind")) >= STORM_WIND:
+                    for t in (r["home_team"], r["away_team"]):
+                        _STORM.add((str(r["season"]), int(r["week"]), t))
+        gp = os.path.join(DATA, "games.csv")
+        if os.path.exists(gp):
+            for r in csv.DictReader(open(gp, encoding="utf-8")):
+                if r.get("roof") not in ("dome", "closed") and num(r.get("wind")) >= STORM_WIND and r.get("week"):
+                    for t in (r["home_team"], r["away_team"]):
+                        _STORM.add((str(r["season"]), int(r["week"]), t))
+    return _STORM
 BLOWOUT_MIN = 7.0
 TEAM_RZ_CONV_W = None
 _TEAM_RZ = {}      # (year, team) -> [(week, trips, td_trips)]
@@ -2737,6 +2765,7 @@ def player_eff_by_week(rows, prior_rows=(), older=()):
     # one prior season (older seasons were tested and rejected -- see
     # TESTED_SETTINGS.md, EFF_HIST_SEASONS)
     seasons = [(prior_rows, 1.0, 0)]
+    storm_ = _storm_games() if STORM_EFF_W is not None else set()
     for src, wt, back in seasons:
         for r in src:
             if r["position"] not in POSITIONS:
@@ -2744,11 +2773,13 @@ def player_eff_by_week(rows, prior_rows=(), older=()):
             c = out[r["player_id"]][0]
             if back == 0:
                 c["g"] += 1
+            wt_ = wt * (STORM_EFF_W if r["position"] in STORM_POS and
+                        (str(r.get("season")), int(r["week"]), r.get("team")) in storm_ else 1.0)
             for key, col in (("tgt", "targets"), ("rec", "receptions"),
                              ("rec_yds", "receiving_yards"), ("car", "carries"),
                              ("rush_yds", "rushing_yards"), ("rec_td", "receiving_tds"),
                              ("rush_td", "rushing_tds")):
-                c[key] += num(r[col]) * wt
+                c[key] += num(r[col]) * wt_
     # EFF_LAST_FULL: under 4 games last season -> add his most recent season
     # with 4+ (`older`, newest first). Efficiency only, never usage.
     for src in older:
@@ -2771,10 +2802,12 @@ def player_eff_by_week(rows, prior_rows=(), older=()):
             if r["position"] not in POSITIONS:
                 continue
             c = out[r["player_id"]][wk_of(r)]
-            c["tgt"] += num(r["targets"]); c["rec"] += num(r["receptions"])
-            c["rec_yds"] += num(r["receiving_yards"]); c["car"] += num(r["carries"])
-            c["rush_yds"] += num(r["rushing_yards"])
-            c["rec_td"] += num(r["receiving_tds"]); c["rush_td"] += num(r["rushing_tds"])
+            sw_ = STORM_EFF_W if r["position"] in STORM_POS and (
+                str(r.get("season")), int(r["week"]), r.get("team")) in storm_ else 1.0
+            c["tgt"] += num(r["targets"]) * sw_; c["rec"] += num(r["receptions"]) * sw_
+            c["rec_yds"] += num(r["receiving_yards"]) * sw_; c["car"] += num(r["carries"]) * sw_
+            c["rush_yds"] += num(r["rushing_yards"]) * sw_
+            c["rec_td"] += num(r["receiving_tds"]) * sw_; c["rush_td"] += num(r["rushing_tds"]) * sw_
     return out
 
 
@@ -5254,6 +5287,9 @@ def main():
         assert k in globals() and k.isupper(), f"unknown constant {k}"
         if k == "QB_YPC_PROVEN":     # 100/5.0
             globals()[k] = None if v == "None" else tuple(float(x) for x in v.split("/"))
+            continue
+        if k == "STORM_POS":
+            globals()[k] = tuple(x for x in v.split("/") if x)
             continue
         if k == "MATCHUP_QB_USE":    # yds/td/int
             globals()[k] = tuple(x for x in v.split("/") if x and x != "None")

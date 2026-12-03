@@ -1773,3 +1773,11 @@ its passing TDs to its backs (cap 30%). vs cur11, ALL 2024/2025/2026 (QB):
   .2 @7  +.0032/-.0009/+.0010 (QB +.014/+.001/+.005)   .4 @7 +.0071/+.0007/+.0036 (QB +.028/+.008/+.016)
   .2 @3  +.0069/-.0019/+.0037   .4 @10 +.0031/-.0016/+.0020
 QBs worse in every version: big favourites' QBs still throw their TDs. The QB passing % / QB pass TDs cells are the lever.
+
+## 2026-12-03 STORM GAMES IN PLAYER HISTORY (STORM_EFF_W) -- WR-only version passes, pending Joe
+Joe on Downs / KC@BUF: a storm game drags a player's efficiency for weeks. Storm = rain 6+ mm or wind 15+ (weather_hist
+rebuilt through wk12: 2026 storms wk2 CHI/MIN, wk5 CLE/NYJ, wk8 ATL/TB, wk12 BUF/KC/CIN/NO). vs cur12, ALL 2024/25/26:
+  all positions .5   -.0013/+.0010/+.0008  (WR/QB better every season, RB/TE worse every season)
+  all .25 -.0018/+.0007/+.0009   all 0 -.0029/+.0009/+.0014   rain 2+ -.0010/+.0016/+.0001   wind 12+ -.0009/-.0007/+.0014
+  WR ONLY 0 (storm games dropped from WR efficiency)  -.0052/-.0006/-.0007  (QB -.0058/-.0012/-.0018) -- passes
+  WR only .25 -.0035/-.0004/-.0005   WR only .5 -.0024/+.0002/-.0001

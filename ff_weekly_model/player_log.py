@@ -98,7 +98,11 @@ def build(year):
     for pid, wks in sp.items():
         for w, v in wks.items():
             before = [wks[x] for x in wks if x < w]
-            if before and v < 0.5 * max(before) and (pid, w) in out and not out[(pid, w)]["left_early"]:
+            # only while on the injury report (that week or the next), as the note above always said --
+            # a traded player's smaller role is not an exit (2026-12-03: Josh Downs, 70-80% of IND's snaps,
+            # 17-30% in KC's slot, was marked LEFT EARLY every week)
+            hurt_ = (pid, w) in listed or (pid, w + 1) in listed
+            if hurt_ and before and v < 0.5 * max(before) and (pid, w) in out and not out[(pid, w)]["left_early"]:
                 out[(pid, w)]["left_early"] = (f"snaps {v:.0%} vs {max(before):.0%} usual"
                                                + (" (on report)" if (pid, w) in listed or (pid, w + 1) in listed else ""))
     # Joe's sheet calls
