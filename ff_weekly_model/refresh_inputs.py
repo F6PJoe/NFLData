@@ -218,6 +218,20 @@ def main():
              os.path.join(UTIL, f"pbp_{y}.csv"), 1000, y)
     swap_csv("snap counts", f"{REL}/snap_counts/snap_counts_{y}.csv",
              os.path.join(UTIL, f"snaps_{y}.csv"), 500, y)
+    # weather history for played games (rain, storms) -- the WR storm rule and the rain backtests need each
+    # finished week in it (2026-12-03: week 12's KC@BUF storm was missing until rebuilt by hand)
+    try:
+        import weather
+        hp = os.path.join(DATA, "weather_hist.csv")
+        have = max((int(r["week"]) for r in csv.DictReader(open(hp, encoding="utf-8"))
+                    if r["season"] == str(y)), default=0) if os.path.exists(hp) else 0
+        played = max((int(r["week"]) for r in csv.DictReader(open(os.path.join(DATA, "games.csv"), encoding="utf-8"))
+                      if r["season"] == str(y) and r.get("game_type") == "REG"
+                      and r.get("home_score") not in ("", None)), default=0)
+        if played > have:
+            weather.history(2021, y)
+    except Exception as e:
+        print(f"  WARN  weather history    not updated ({type(e).__name__})")
     refresh_sleeper()
 
     print()
