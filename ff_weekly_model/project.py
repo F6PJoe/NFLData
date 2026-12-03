@@ -272,10 +272,13 @@ BLOWOUT_W = None
 # STORM GAMES IN HISTORY (test, 2026-12-03, Joe on Downs / KC@BUF: one storm drags a player's efficiency for
 # weeks). A game his team played in heavy rain (STORM_RAIN+ mm) or wind (STORM_WIND+ mph) counts STORM_EFF_W of
 # a game in his efficiency (catch rate, yards / TDs per touch). None = off.
-STORM_EFF_W = None
+STORM_EFF_W = 0.0   # ADOPTED 2026-12-03 WR-only (Joe: "ok yes count the WR only version"): storm games left out
 STORM_RAIN = 6.0
 STORM_WIND = 15.0
-STORM_POS = ("RB", "WR", "TE")
+STORM_POS = ("WR",)   # WR only: -.0052/-.0006/-.0007 (RB/TE got worse when included)
+# STORM_GAP (2026-12-03, Joe: "noticed there was a weather game and ... a significant gap (lower) in points scored")
+# a weather game counts as a storm only if the combined score was under STORM_GAP x the Vegas total. None = any.
+STORM_GAP = None
 _STORM = None
 
 
@@ -285,15 +288,25 @@ def _storm_games():
     if _STORM is None:
         _STORM = set()
         hp = os.path.join(DATA, "weather_hist.csv")
+        low_ = None
+        if STORM_GAP:
+            low_ = set()
+            for r in csv.DictReader(open(os.path.join(DATA, "games.csv"), encoding="utf-8")):
+                if r.get("home_score") not in ("", None) and num(r.get("total_line")) > 0 and                         num(r["home_score"]) + num(r["away_score"]) < STORM_GAP * num(r["total_line"]):
+                    low_.add((str(r["season"]), int(r["week"]), r["home_team"]))
         if os.path.exists(hp):
             for r in csv.DictReader(open(hp, encoding="utf-8")):
                 if num(r.get("rain_mm")) >= STORM_RAIN or num(r.get("wind")) >= STORM_WIND:
+                    if low_ is not None and (str(r["season"]), int(r["week"]), r["home_team"]) not in low_:
+                        continue
                     for t in (r["home_team"], r["away_team"]):
                         _STORM.add((str(r["season"]), int(r["week"]), t))
         gp = os.path.join(DATA, "games.csv")
         if os.path.exists(gp):
             for r in csv.DictReader(open(gp, encoding="utf-8")):
-                if r.get("roof") not in ("dome", "closed") and num(r.get("wind")) >= STORM_WIND and r.get("week"):
+                if r.get("roof") not in ("dome", "closed") and num(r.get("wind")) >= STORM_WIND and r.get("week") and (
+                        not STORM_GAP or (r.get("home_score") not in ("", None) and num(r.get("total_line")) > 0 and
+                                          num(r["home_score"]) + num(r["away_score"]) < STORM_GAP * num(r["total_line"]))):
                     for t in (r["home_team"], r["away_team"]):
                         _STORM.add((str(r["season"]), int(r["week"]), t))
     return _STORM
