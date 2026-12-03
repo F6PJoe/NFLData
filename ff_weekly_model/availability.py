@@ -307,6 +307,15 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         rep_ = report.get(pid)
         return rep_ == "Questionable" or (rep_ == "" and pid in dtr)
     tags, _tag_date = sleeper_tags(year)
+    # ESPN's live injury list (espn_injuries.py): when it is newer and says the player is still in play
+    # (Questionable / Active), a Sleeper "Out" does not remove him (2026-12-02: Sleeper had Higbee and Purdy
+    # Out early in the week while both practiced and ESPN listed them Questionable -- Mac Jones was projected
+    # as the 49ers' starter). The official report and game-day inactives still decide.
+    try:
+        import espn_injuries as _ei
+        _espn, _espn_at = _ei.load(year)
+    except Exception:
+        _espn, _espn_at = {}, ""
     snaps, snap_week = _last_week_snaps(year, week)
     depth_rank = depth_rank or {}
     review = review or {}
@@ -392,6 +401,9 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
             tag, part = tags.get(pid, ("", ""))
             if tag == "IR" and off_reserve(pid):
                 tag = ""
+            e_ = _espn.get(pid) or {}
+            if tag and tag != "IR" and e_.get("status") in ("Questionable", "Active", "Probable")                     and str(e_.get("date", "")) >= str(_tag_date or ""):
+                tag = ""                        # ESPN's newer report keeps him in play
             if tag in BLOCKING_REPORT or tag in SLEEPER_BLOCKING:
                 mult[pid] = 0.0
                 reason[pid] = f"sleeper: {tag}" + (f" ({part})" if part else "")
