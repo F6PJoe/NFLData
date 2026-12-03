@@ -67,9 +67,9 @@ PTDS = "0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5"   # QB pass TDs dropdown (2026-11-2
 PPCTS = "80,85,90,95,105,110,115,120,125"       # QB passing % dropdown (2026-12-02)
 COLS = ["Pos", "Model role", "Player", "Your role", "Call", "QB carries", "QB yds/carry", "QB pass TDs", "QB passing %", "Note", "Flag",
         "Status", "Practice", "Injury", "Source", "Model pts", "With calls", "Change", "Carries",
-        "Car chg", "Targets", "Tgt chg", "Pass att", "Consensus", "ETR", "Last 3 games", "News",
+        "Car chg", "Targets", "Tgt chg", "Pass att", "Consensus", "ETR", "Ours / consensus", "Last 3 games", "News",
         "player_id"]
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 9, 9, 18, 40, 16, 26, 14, 12, 8, 8, 7, 7, 7, 7, 7, 7, 9, 6, 70, 70, 12]
+WIDTH = [5, 7, 22, 9, 10, 9, 9, 9, 9, 18, 40, 16, 26, 14, 12, 8, 8, 7, 7, 7, 7, 7, 7, 9, 6, 36, 70, 70, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -252,6 +252,67 @@ def sync_teams(year, week):
     return len(new)
 
 
+def team_splits(year, week):
+    """{team: dict} pass rate this season before `week`: overall, while TRAILING, while LEADING (by the score at
+    the snap), and the average game pass rate as FAVOURITE / UNDERDOG (Vegas spread). 2026-12-03, Joe: "season
+    avg for pass rate total, season avg when they were trailing and season avg when ahead ... underdogs and
+    favorites". Play-by-play counted once per season into data/team_passrate_splits_<yr>.csv."""
+    pbp = os.path.join(os.path.dirname(HERE), "ff_utilization", "cached", "nflverse", f"pbp_{year}.csv")
+    cache = os.path.join(DATA, f"team_passrate_splits_{year}.csv")
+    if os.path.exists(pbp) and (not os.path.exists(cache) or os.path.getmtime(cache) < os.path.getmtime(pbp)):
+        agg = {}
+        with open(pbp, newline="", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                if r.get("season_type") != "REG" or not r.get("posteam") or r.get("play_type") not in ("pass", "run"):
+                    continue
+                if r.get("two_point_attempt") == "1" or r.get("qb_kneel") == "1" or r.get("qb_spike") == "1":
+                    continue
+                try:
+                    sd = float(r.get("score_differential") or 0)
+                except ValueError:
+                    sd = 0.0
+                k = (r["posteam"], int(r["week"]))
+                a = agg.setdefault(k, [0, 0, 0, 0, 0, 0])     # db/plays trailing, leading, tied
+                i = 0 if sd < 0 else 2 if sd > 0 else 4
+                a[i] += r.get("qb_dropback") == "1"
+                a[i + 1] += 1
+        with open(cache, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(["team", "week", "db_trail", "plays_trail", "db_lead", "plays_lead", "db_tied", "plays_tied"])
+            for (t, wk), a in sorted(agg.items()):
+                w.writerow([t, wk] + a)
+    out = {}
+    for r in _read_csv(cache):
+        if int(r["week"]) >= week:
+            continue
+        a = out.setdefault(r["team"], [0.0] * 6)
+        for i, k in enumerate(("db_trail", "plays_trail", "db_lead", "plays_lead", "db_tied", "plays_tied")):
+            a[i] += _num(r.get(k)) or 0.0
+    spread = {}
+    for r in _read_csv(os.path.join(DATA, "games.csv")):
+        if r.get("season") == str(year) and r.get("game_type") == "REG" and r.get("spread_line") not in ("", None):
+            s_ = _num(r["spread_line"]) or 0.0
+            spread[(r["home_team"], int(r["week"]))] = s_
+            spread[(r["away_team"], int(r["week"]))] = -s_
+    fav = {}
+    for r in _read_csv(os.path.join(DATA, f"team_weekly_{year}.csv")):
+        wk = int(r["week"])
+        if wk >= week or (r["team"], wk) not in spread or not _num(r.get("plays")):
+            continue
+        key = "fav" if spread[(r["team"], wk)] > 0 else "dog" if spread[(r["team"], wk)] < 0 else None
+        if key:
+            fav.setdefault((r["team"], key), []).append((_num(r.get("dropbacks")) or 0.0) / _num(r["plays"]))
+    res = {}
+    for t in set(out) | {k[0] for k in fav}:
+        a = out.get(t, [0.0] * 6)
+        pct = lambda d, p: round(100 * d / p) if p else None
+        g = lambda k: fav.get((t, k), [])
+        res[t] = {"trail": pct(a[0], a[1]), "lead": pct(a[2], a[3]),
+                  "fav": f"{round(100 * sum(g('fav')) / len(g('fav')))} ({len(g('fav'))})" if g("fav") else "",
+                  "dog": f"{round(100 * sum(g('dog')) / len(g('dog')))} ({len(g('dog'))})" if g("dog") else ""}
+    return res
+
+
 def write_teams(ws, year, week, order, games, now, sty):
     """The Teams tab: one row per team this week; green cells = the team sheet."""
     Font, PatternFill, Alignment, Border, Side = sty
@@ -263,6 +324,11 @@ def write_teams(ws, year, week, order, games, now, sty):
             a_ = season.setdefault(r["team"], [0.0, 0.0])
             a_[0] += _num(r.get("dropbacks")) or 0.0
             a_[1] += _num(r.get("plays")) or 0.0
+    try:
+        splits = team_splits(year, week)
+    except Exception as e:
+        print(f"  (team pass-rate splits skipped: {type(e).__name__})")
+        splits = {}
     BB, BF = Font(name="Arial", size=10, bold=True), Font(name="Arial", size=10)
     INPUT = PatternFill("solid", fgColor="E2EFDA")
     BOX = Border(*(Side(style="thin", color="A9D08E"),) * 4)
@@ -273,11 +339,14 @@ def write_teams(ws, year, week, order, games, now, sty):
              "Plays: plays per game. QB run share: % of the team's runs the QB takes.",
              "QB own passing: % of the team's passing yards and catches built on THIS week's QB's own passing "
              "instead of what his receivers did with earlier QBs (model 25%; 100 = all him -- a new, better QB).",
-             "Lines do NOT carry to next week -- each week's tab starts from that week's sheet.")
+             "Lines do NOT carry to next week -- each week's tab starts from that week's sheet. "
+             "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
+             "as FAVOURITE / UNDERDOG (games in brackets).")
     for i, t in enumerate(lines):
         ws.cell(2 + i, 1, t).font = BF
     hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Note",
-           "Season pass rate", "Model plays", "Model pass att", "Model runs", "Locked"]
+           "Season pass rate", "Trailing", "Leading", "As favorite", "As underdog",
+           "Model plays", "Model pass att", "Model runs", "Locked"]
     HR = 6
     for j, h in enumerate(hdr, 1):
         c = ws.cell(HR, j, h)
@@ -293,6 +362,8 @@ def write_teams(ws, year, week, order, games, now, sty):
         sp = season.get(tm)
         vals = [tm, gm.get("opp", "")] + [_sheet_num_safe(a_.get(k, "")) for _, k in TEAM_INPUTS] + [
             round(100 * sp[0] / sp[1]) if sp and sp[1] else None,
+            (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
+            (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
             round(_num(v_.get("plays")), 1) if v_.get("plays") else None,
             round(_num(v_.get("pass_att")), 1) if v_.get("pass_att") else None,
             round(_num(v_.get("nonqb_rush")) + _num(v_.get("qb_rush")), 1) if v_.get("plays") else None,
@@ -304,7 +375,7 @@ def write_teams(ws, year, week, order, games, now, sty):
                 c.fill = LOCK
             elif hdr[j - 1] in [n for n, _ in TEAM_INPUTS]:
                 c.fill, c.border = INPUT, BOX
-    for col, wd in zip("ABCDEFGHIJKL", (7, 6, 10, 8, 11, 13, 60, 11, 10, 11, 10, 7)):
+    for col, wd in zip("ABCDEFGHIJKLMNOP", (7, 6, 10, 8, 11, 13, 60, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = ws.cell(HR + 1, 2)
     ws.sheet_properties.tabColor = "375623"
@@ -703,12 +774,35 @@ def build(year, week, run_model=True):
     vol = {r["team"]: r for r in _read_csv(os.path.join(DATA, f"team_volume_{year}_wk{w2}.csv"))}
     games = _games(year, week)
     etr = {}
-    try:
+    cons_line = {}      # norm name -> the consensus stat line (2026-12-03, Joe: "see the actual projected stats
+    try:                # vs consensus of the players on the calls sheet")
         directory, _ = A.resolve_dir(year, week)
         for r in _read_csv(os.path.join(directory, "etr.csv"), "utf-8-sig"):
             etr[A.norm(r["Player"])] = _num(r.get("Half PPR Proj"))
+        for p_ in ("qb", "rb", "wr", "te"):
+            for r in _read_csv(os.path.join(directory, f"consensus_{p_}.csv"), "utf-8-sig"):
+                cons_line[A.norm(r.get(p_.upper(), ""))] = r
     except Exception:
         pass
+
+    def vs_cons(q, name):
+        """'tgt 7.1/7.1 · yds 56/59 · TD .34/.50' -- ours / consensus."""
+        c = cons_line.get(A.norm(name))
+        if not q or not c:
+            return ""
+        f_ = lambda x: _num(x) or 0.0
+        if q.get("pos") == "QB":
+            parts = [("att", f_(q.get("pass_att")), f_(c.get("Pass Att")), 0), ("yds", f_(q.get("pass_yds")), f_(c.get("Pass Yds")), 0),
+                     ("TD", f_(q.get("pass_td")), f_(c.get("Pass TD")), 2), ("rush", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 0)]
+        elif q.get("pos") == "RB":
+            parts = [("car", f_(q.get("rush_att")), f_(c.get("Rush Att")), 1), ("ryds", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 0),
+                     ("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("TD", f_(q.get("rush_td")) + f_(q.get("rec_td")),
+                                                                              f_(c.get("Rush TD")) + f_(c.get("Rec TD")), 2)]
+        else:
+            parts = [("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("rec", f_(q.get("rec")), f_(c.get("Rec")), 1),
+                     ("yds", f_(q.get("rec_yds")), f_(c.get("Rec Yds")), 0), ("TD", f_(q.get("rec_td")), f_(c.get("Rec TD")), 2)]
+        fmt = lambda x, nd: f"{x:.{nd}f}".lstrip("0") if nd == 2 and x < 1 else f"{x:.{nd}f}"
+        return " · ".join(f"{k} {fmt(a, nd)}/{fmt(b, nd)}" for k, a, b, nd in parts)
     short = {"Did Not Participate In Practice": "DNP", "Limited Participation in Practice": "LIMITED",
              "Full Participation in Practice": "FULL"}
 
@@ -857,6 +951,7 @@ def build(year, week, run_model=True):
                         "Pass att": _num(q.get("pass_att")) if q else None,
                         "Consensus": _num((q or b or {}).get("consensus")),
                         "ETR": etr.get(A.norm(name_of.get(pid, ""))),
+                        "Ours / consensus": vs_cons(q or b, name_of.get(pid, "")),
                         "Last 3 games": _last_games(log_rows, pid, week), "News": news.get(pid, ""),
                         "player_id": pid}
                 if q and b:
