@@ -260,7 +260,7 @@ RZ_EXP = 0.5
 K_RZ = 20.0
 RZ_HIST_W = 0.5
 # RZ_HL (test, 2026-12-02): this season's red-zone role weeks weighted by recency, half-life in games. None = alike.
-RZ_HL = None
+RZ_HL = 4   # ADOPTED 2026-12-02 (Joe: "lets try the 4 game version"): +.0005/-.0002/-.0015, 2026 wks 7-11 -.0029
 RZ_LINE = 10   # test: the red-zone role measured inside this yard line (5 = goal-line plays)
 # TEAM RED-ZONE TRIPS / CONVERSION (test, 2026-12-02, Joe: "red-zone trips for the team. test that"). team_rz.py:
 # drives reaching the 20 and the share ending in a TD. Team TDs (from Vegas) x (1 + W x (own / league - 1)) for
