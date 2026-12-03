@@ -69,7 +69,7 @@ COLS = ["Pos", "Model role", "Player", "Your role", "Call", "QB carries", "QB yd
         "Status", "Practice", "Injury", "Source", "Model pts", "With calls", "Change", "Carries",
         "Car chg", "Targets", "Tgt chg", "Pass att", "Consensus", "ETR", "Ours / consensus", "Last 3 games", "News",
         "player_id"]
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 9, 9, 18, 40, 16, 26, 14, 12, 8, 8, 7, 7, 7, 7, 7, 7, 9, 6, 36, 70, 70, 12]
+WIDTH = [5, 7, 22, 9, 10, 9, 9, 9, 9, 18, 40, 16, 26, 14, 12, 8, 8, 7, 7, 7, 7, 7, 7, 9, 6, 24, 70, 70, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -802,7 +802,7 @@ def build(year, week, run_model=True):
             parts = [("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("rec", f_(q.get("rec")), f_(c.get("Rec")), 1),
                      ("yds", f_(q.get("rec_yds")), f_(c.get("Rec Yds")), 0), ("TD", f_(q.get("rec_td")), f_(c.get("Rec TD")), 2)]
         fmt = lambda x, nd: f"{x:.{nd}f}".lstrip("0") if nd == 2 and x < 1 else f"{x:.{nd}f}"
-        return " · ".join(f"{k} {fmt(a, nd)}/{fmt(b, nd)}" for k, a, b, nd in parts)
+        return "\n".join(f"{k} {fmt(a, nd)}/{fmt(b, nd)}" for k, a, b, nd in parts)   # one stat a line (wraps)
     short = {"Did Not Participate In Practice": "DNP", "Limited Participation in Practice": "LIMITED",
              "Full Participation in Practice": "FULL"}
 
@@ -961,7 +961,7 @@ def build(year, week, run_model=True):
                 for name, val in vals.items():
                     c = ws.cell(row, C[name], val)
                     c.font = BF
-                    c.alignment = WRAP if name in ("Last 3 games", "News", "Practice", "Status", "Flag") else TOP
+                    c.alignment = WRAP if name in ("Last 3 games", "News", "Practice", "Status", "Flag", "Ours / consensus") else TOP
                     if isinstance(val, float):
                         c.number_format = "0.0"
                 for name in ("Change", "Car chg", "Tgt chg"):
