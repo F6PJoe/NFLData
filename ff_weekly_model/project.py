@@ -266,6 +266,10 @@ RZ_LINE = 10   # test: the red-zone role measured inside this yard line (5 = goa
 # drives reaching the 20 and the share ending in a TD. Team TDs (from Vegas) x (1 + W x (own / league - 1)) for
 # trips per game (shrunk 4 games) and conversion (shrunk 30 trips); last season counts half. None = off.
 TEAM_RZ_TRIP_W = None
+# BLOWOUT TDs (test, 2026-12-02, Joe on Nix / Darnold: big favorites run out the clock). A favourite by more than
+# BLOWOUT_MIN moves BLOWOUT_W x (margin - BLOWOUT_MIN) / 10 of its passing TDs to its backs (cap 30%). None = off.
+BLOWOUT_W = None
+BLOWOUT_MIN = 7.0
 TEAM_RZ_CONV_W = None
 _TEAM_RZ = {}      # (year, team) -> [(week, trips, td_trips)]
 _RZ_LG = (4.0, 0.60)
@@ -956,6 +960,7 @@ _QB_RYD = {}       # QB -> {week: [carries, rushing yards]}, week 0 = weighted h
 _KNEEL_YDS_G = 0.0  # KNEELS_OUT: league kneel yards per team game (last season), back to the QBs
 _QB_YPC_CALL = {}  # pid -> yards per carry, a QB's "ypc 6.5" call on the review sheet
 _QB_RUSH = {}      # pid -> rushing attempts, a QB's "rush 6.5" call on the review sheet
+_QB_PPCT = {}      # pid -> passing yards + TDs multiplier, a QB's "QB passing %" cell (2026-12-02)
 _QB_PTD = {}       # pid -> passing TDs, a QB's "QB pass TDs" cell on the review sheet (2026-11-25)
 _WH_FORCE = {}     # pid -> "FULL" (force the workhorse return) / "SPLIT" (no workhorse return), review sheet
 # NON-WORKHORSE RETURNS (2026-10-30, Joe: "now what about the non-workhorse
@@ -3749,6 +3754,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if TEAM_TD_OWN_W and n:
             own_td = sum(num(h["total_td"]) for h in hist) / n
             tds += TEAM_TD_OWN_W * n / (n + TEAM_TD_OWN_K) * (own_td - tds)
+        _blow = 0.0
+        if BLOWOUT_W and g and g.get("margin", 0.0) > BLOWOUT_MIN:
+            _blow = min(BLOWOUT_W * (g["margin"] - BLOWOUT_MIN) / 10.0, 0.3)
         if (TEAM_RZ_TRIP_W or TEAM_RZ_CONV_W) and _RZ_YEAR:
             cur_ = [x for x in _TEAM_RZ.get((_RZ_YEAR, tm), []) if x[0] < week]
             old_ = _TEAM_RZ.get((_RZ_YEAR - 1, tm), [])
@@ -3779,6 +3787,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             # the 21% of rushing TDs taken OUT of the backfield belongs to QBs
             "qb_rush_td": tds * (1 - ptf) * lg["qb_rush_td_frac"],
         }
+        if _blow:
+            d_ = team_proj[tm]["pass_td"] * _blow
+            team_proj[tm]["pass_td"] -= d_
+            team_proj[tm]["rush_td"] += d_
         if QB_PTD_W and qhist and _lg_ptd:
             qs_ = sorted(qhist, key=lambda h: int(h["week"]))
             wt_ = [(0.5 ** ((len(qs_) - 1 - i) / QB_PTD_HL)) if QB_PTD_HL else 1.0 for i in range(len(qs_))]
@@ -5152,6 +5164,20 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
     # who have a higher rate should get more trickled down to them"): his passing TDs are set; the
     # difference goes to his team's receivers (WR / TE / RB) in proportion to the receiving TDs each is
     # already projected for. Rushing TDs, yards and volume are unchanged.
+    # QB PASSING % (review sheet, 2026-12-02): his passing yards and TDs x the call; his team's receivers'
+    # receiving yards / TDs take the difference by their own share, so the team still adds up
+    for pid, f_ in _QB_PPCT.items():
+        if pid not in out or pos.get(pid) != "QB" or pid not in qraw or f_ <= 0:
+            continue
+        tm_ = qraw[pid][0]
+        rec_ = [p for p in out if p in raw and raw[p][0] == tm_]
+        for qk_, rk_ in (("pass_yds", "rec_yds"), ("pass_td", "rec_td")):
+            d_ = out[pid].get(qk_, 0.0) * (f_ - 1)
+            out[pid][qk_] = max(out[pid].get(qk_, 0.0) + d_, 0.0)
+            tot_ = sum(out[p].get(rk_, 0.0) for p in rec_)
+            if tot_ > 0:
+                for p in rec_:
+                    out[p][rk_] = max(out[p].get(rk_, 0.0) + d_ * out[p].get(rk_, 0.0) / tot_, 0.0)
     for pid, n_ in _QB_PTD.items():
         if pid not in out or pos.get(pid) != "QB" or pid not in qraw:
             continue
@@ -5701,6 +5727,9 @@ def main():
             args.year, args.week, read_review.parse_ypc)
         for pid, y_ in _QB_YPC_CALL.items():
             print(f"  YPC: {pid} -- {y_:g} yards per carry (sheet)")
+        globals()["_QB_PPCT"] = {} if args.ignore_sheet else read_review.load_ppct(args.year, args.week)
+        for pid, f_ in _QB_PPCT.items():
+            print(f"  PASSING %: {pid} -- x{f_:.2f} (sheet)")
         globals()["_QB_PTD"] = {} if args.ignore_sheet else read_review.load_ptd(args.year, args.week)
         for pid, t_ in _QB_PTD.items():
             print(f"  PASS TDs: {pid} -- {t_:g} (sheet)")

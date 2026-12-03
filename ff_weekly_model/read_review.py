@@ -291,6 +291,22 @@ def load_ptd(year, week):
     return out
 
 
+def load_ppct(year, week):
+    """player_id -> a QB's passing % (QB passing % cell, 2026-12-02: Joe -- "have the QB modifier be for both
+    yards and TD like RB/WR/TE works"). 115 -> 1.15."""
+    path = os.path.join(DATA, f"review_{year}_wk{week:02d}.csv")
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        for r in csv.DictReader(fh):
+            n = rush_number(r.get("ppct"))
+            pid = (r.get("player_id") or "").strip()
+            if n is not None and pid:
+                out[pid] = n / 100.0
+    return out
+
+
 def load_chances(year, week):
     """player_id -> chance he plays, for rows like "chance 25"."""
     path = os.path.join(DATA, f"review_{year}_wk{week:02d}.csv")

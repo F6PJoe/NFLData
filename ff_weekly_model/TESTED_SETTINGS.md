@@ -1766,3 +1766,10 @@ vs cur10, ALL 2024/2025/2026:
   role recency HL 4 games  +.0005/-.0002/-.0015 (2026 wks 7-11 -.0029; TE/RB gain, WR 2024 +.0018)
   role recency HL 8 games  +.0001/+.0001/-.0008
   goal-line role (inside 5) -.0014/+.0019/-.0017 (2025 RB/TE worse)
+
+## 2026-12-02 BLOWOUT TDs (BLOWOUT_W) -- FAILS, off
+Joe on Nix (DEN -16.5) / Darnold: big favourites run out the clock. Favourite by > MIN moves W x (margin - MIN)/10 of
+its passing TDs to its backs (cap 30%). vs cur11, ALL 2024/2025/2026 (QB):
+  .2 @7  +.0032/-.0009/+.0010 (QB +.014/+.001/+.005)   .4 @7 +.0071/+.0007/+.0036 (QB +.028/+.008/+.016)
+  .2 @3  +.0069/-.0019/+.0037   .4 @10 +.0031/-.0016/+.0020
+QBs worse in every version: big favourites' QBs still throw their TDs. The QB passing % / QB pass TDs cells are the lever.
