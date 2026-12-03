@@ -120,6 +120,11 @@ def apply(year, week, dry_run=False, fetch_first=True):
             dec = (r or {}).get("decision", "").strip().upper()
             if dec in ("OUT", "START") or dec.startswith("CHANCE"):
                 continue
+            # any call Joe made himself wins (2026-12-02, RJ Harvey: on IR but practicing, Joe: PLAY) -- only a
+            # blank row, or one this module or late news set, is switched
+            note_ = (r or {}).get("note", "")
+            if dec and not note_.startswith(("auto", TAG)):
+                continue
             if r is None:
                 if gsis not in proj:
                     continue                  # not projected anyway
