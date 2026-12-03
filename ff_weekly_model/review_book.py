@@ -364,8 +364,10 @@ def write_teams(ws, year, week, order, games, now, sty):
         vals = [tm, gm.get("opp", "")] + [_sheet_num_safe(a_.get(k, "")) for _, k in TEAM_INPUTS] + [
             round(100 * sp[0] / sp[1]) if sp and sp[1] else None,
             # the model's own pass rate THIS week (2026-12-03, Joe: "is the season pass rate ... the one being used"):
-            # its plays that are not runs (dropbacks = pass attempts + sacks + scrambles)
-            round(100 * (1 - (_num(v_.get("nonqb_rush")) + _num(v_.get("qb_rush"))) / _num(v_["plays"])))
+            # as DROPBACKS (pass attempts + sacks + scrambles), the same measure as the season column: projected
+            # attempts / .885 (2026 league: 6.6% of dropbacks are sacks, 4.9% scrambles). Counting a running
+            # QB's scrambles as runs showed WAS at 49 vs 57 (2026-12-03).
+            round(100 * _num(v_.get("pass_att")) / 0.885 / _num(v_["plays"]))
             if _num(v_.get("plays")) else None,
             (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
             (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
