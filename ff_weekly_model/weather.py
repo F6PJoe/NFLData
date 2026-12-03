@@ -118,13 +118,24 @@ def forecast(year, week, quiet=False):
         try:
             if (day - today).days > 15:
                 continue
-            h = _get("https://api.open-meteo.com/v1/forecast",
-                     {"latitude": lat, "longitude": lon, "hourly": HOURLY, "wind_speed_unit": "mph",
-                      "temperature_unit": "fahrenheit", "timezone": "America/New_York",
-                      "start_date": r["gameday"], "end_date": (day + datetime.timedelta(days=1)).isoformat()})["hourly"]
-            w = _at_game(h, r["gameday"], r.get("gametime"))
+            # NBM first (National Blend of Models, 2.5 km hourly -- what Kevin Roth / MySportsWeather uses; Joe
+            # 2026-12-03: "I trust this guy a lot"), Open-Meteo's default (GFS in the US) when NBM has no data
+            w, src = None, ""
+            for model in ((("ncep_nbm_conus", "NBM"),) if lat > 20 and lon < -60 else ()) + (("best_match", "default"),):
+                model = model[0]
+                try:
+                    h = _get("https://api.open-meteo.com/v1/forecast",
+                         {"latitude": lat, "longitude": lon, "hourly": HOURLY, "wind_speed_unit": "mph",
+                          "temperature_unit": "fahrenheit", "timezone": "America/New_York", "models": model,
+                          "start_date": r["gameday"], "end_date": (day + datetime.timedelta(days=1)).isoformat()})["hourly"]
+                except Exception:
+                    continue
+                w = _at_game(h, r["gameday"], r.get("gametime"))
+                if w and w.get("wind") is not None:
+                    src = model
+                    break
             if w:
-                rows.append(_row(r, w, f"forecast {datetime.datetime.now():%m-%d %H:%M}"))
+                rows.append(_row(r, w, f"forecast {src} {datetime.datetime.now():%m-%d %H:%M}"))
         except Exception as e:
             print(f"  WARN  weather            {r['away_team']}@{r['home_team']}: {type(e).__name__}")
     if rows:
