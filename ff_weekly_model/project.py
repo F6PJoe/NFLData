@@ -259,6 +259,17 @@ EFF_TOTAL_W = None
 RZ_EXP = 0.5
 K_RZ = 20.0
 RZ_HIST_W = 0.5
+# RZ_HL (test, 2026-12-02): this season's red-zone role weeks weighted by recency, half-life in games. None = alike.
+RZ_HL = None
+RZ_LINE = 10   # test: the red-zone role measured inside this yard line (5 = goal-line plays)
+# TEAM RED-ZONE TRIPS / CONVERSION (test, 2026-12-02, Joe: "red-zone trips for the team. test that"). team_rz.py:
+# drives reaching the 20 and the share ending in a TD. Team TDs (from Vegas) x (1 + W x (own / league - 1)) for
+# trips per game (shrunk 4 games) and conversion (shrunk 30 trips); last season counts half. None = off.
+TEAM_RZ_TRIP_W = None
+TEAM_RZ_CONV_W = None
+_TEAM_RZ = {}      # (year, team) -> [(week, trips, td_trips)]
+_RZ_LG = (4.0, 0.60)
+_RZ_YEAR = None
 # Position-specific shrinkage (2026-10-01): multipliers on the target-share
 # prior weight (K_TGT) and the efficiency pull (K_EFF_TGT / K_EFF_CAR).
 # Tested TE/RB x0.5 and x2 on both: all mixed (one season up, one down) except
@@ -3738,6 +3749,18 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if TEAM_TD_OWN_W and n:
             own_td = sum(num(h["total_td"]) for h in hist) / n
             tds += TEAM_TD_OWN_W * n / (n + TEAM_TD_OWN_K) * (own_td - tds)
+        if (TEAM_RZ_TRIP_W or TEAM_RZ_CONV_W) and _RZ_YEAR:
+            cur_ = [x for x in _TEAM_RZ.get((_RZ_YEAR, tm), []) if x[0] < week]
+            old_ = _TEAM_RZ.get((_RZ_YEAR - 1, tm), [])
+            tr_ = sum(x[1] for x in cur_) + 0.5 * sum(x[1] for x in old_)
+            tt_ = sum(x[2] for x in cur_) + 0.5 * sum(x[2] for x in old_)
+            gm_ = len(cur_) + 0.5 * len(old_)
+            f_ = 1.0
+            if TEAM_RZ_TRIP_W:
+                f_ *= 1 + TEAM_RZ_TRIP_W * ((tr_ + 4 * _RZ_LG[0]) / (gm_ + 4) / _RZ_LG[0] - 1)
+            if TEAM_RZ_CONV_W:
+                f_ *= 1 + TEAM_RZ_CONV_W * ((tt_ + 30 * _RZ_LG[1]) / (tr_ + 30) / _RZ_LG[1] - 1)
+            tds *= min(max(f_, 0.8), 1.25)
         # The docstring always said touchdowns split pass/rush by the projected
         # PASS RATE; the code used one league ratio for every team, so Dallas
         # and a run-first team got the same passing-TD share -- and game script
@@ -4668,7 +4691,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             a_ = [0.0] * 8
             for wk, c in rz_use[pid].items():
                 if wk < week:
-                    w_ = RZ_HIST_W if wk == 0 else 1.0
+                    w_ = RZ_HIST_W if wk == 0 else (0.5 ** ((week - 1 - wk) / RZ_HL) if RZ_HL else 1.0)
                     for i in range(8):
                         a_[i] += c[i] * w_
             for (rz, trz, al, tal), key in (((0, 1, 4, 5), "c"), ((2, 3, 6, 7), "t")):
@@ -5187,6 +5210,17 @@ def main():
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE",
                     help="override one model constant (testing)")
     args = ap.parse_args()
+    # team red-zone trips (team_rz.py) for TEAM_RZ_TRIP_W / TEAM_RZ_CONV_W
+    globals()["_RZ_YEAR"] = args.year
+    for y_ in (args.year - 1, args.year):
+        p_ = os.path.join(DATA, f"team_rz_{y_}.csv")
+        if os.path.exists(p_):
+            rows_ = list(csv.DictReader(open(p_, encoding="utf-8")))
+            for r_ in rows_:
+                _TEAM_RZ.setdefault((y_, r_["team"]), []).append((int(r_["week"]), int(r_["trips"]), int(r_["td_trips"])))
+            if y_ == args.year - 1 and rows_:
+                trp_ = sum(int(r_["trips"]) for r_ in rows_)
+                globals()["_RZ_LG"] = (trp_ / len(rows_), sum(int(r_["td_trips"]) for r_ in rows_) / max(trp_, 1))
     for k, v in VARIANTS[args.version].items():
         globals()[k] = v
     for kv in args.set:
@@ -5452,6 +5486,7 @@ def main():
     rz_now = None
     if RZ_EXP:
         import redzone
+        redzone.LINE = int(RZ_LINE)
         played = collections.defaultdict(lambda: collections.defaultdict(dict))
         for yr, rows_ in ((args.year, cur_rows), (args.year - 1, prev_rows)):
             for r in rows_:

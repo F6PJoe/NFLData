@@ -1754,3 +1754,15 @@ vs cur9, ALL 2024/2025/2026 (QB):
   exempt + 4% rush boost, 6+             -.0001/+.0003/-.0005 (QB -.0008/+.0019/-.0034)
   exempt + 8% rush boost, 6+             -.0002/+.0005/-.0007 (QB -.0014/+.0036/-.0054)   5+ ~same
 Few games qualify (runner QBs in rain/15+ wind); all within noise, 2025 a hair worse with a boost.
+
+## 2026-12-02 RED ZONE: TEAM TRIPS / CONVERSION, ROLE RECENCY, GOAL-LINE ROLE
+Joe: "should we be having predicted red zone opportunities be part of the TD predictions?" ... "red-zone trips for
+the team. test that and anything you think needs to be tested". team_rz.py: drives reaching the 20, share ending in a
+TD (~4 trips/game, 58-63%). Prior conversion vs TDs beyond Vegas: corr +.107/-.058/+.040; prior trips +.095/+.017/+.088.
+vs cur10, ALL 2024/2025/2026:
+  team trips .5   +.0042/+.0092/+.0059   trips 1.0 +.0128/+.0221/+.0160   (QB much worse)
+  team conv .5    -.0025/+.0070/+.0020   trips+conv .5 +.0029/+.0183/+.0096
+  -> FAIL: the Vegas total already carries the team's scoring; red-zone history only adds noise on top.
+  role recency HL 4 games  +.0005/-.0002/-.0015 (2026 wks 7-11 -.0029; TE/RB gain, WR 2024 +.0018)
+  role recency HL 8 games  +.0001/+.0001/-.0008
+  goal-line role (inside 5) -.0014/+.0019/-.0017 (2025 RB/TE worse)

@@ -24,7 +24,7 @@ LINE = 10
 def _season(year):
     """(week, team) team totals, (week, pid, team) player counts -- cached.
     Each is [rz carries, rz targets, all carries, all targets]."""
-    cache = os.path.join(HERE, "data", f"redzone2_{year}.csv")
+    cache = os.path.join(HERE, "data", f"redzone2_{year}.csv" if LINE == 10 else f"redzone_l{LINE}_{year}.csv")
     src = os.path.join(PBP, f"pbp_{year}.csv")
     team = collections.defaultdict(lambda: [0, 0, 0, 0])
     ply = collections.defaultdict(lambda: [0, 0, 0, 0])
