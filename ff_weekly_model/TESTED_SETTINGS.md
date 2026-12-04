@@ -1786,3 +1786,20 @@ rebuilt through wk12: 2026 storms wk2 CHI/MIN, wk5 CLE/NYJ, wk8 ATL/TB, wk12 BUF
 Joe on DeVonta Smith (+2.6 targets from the list, Milton unchanged): "taking away from other WR/TE/RB too ... use both?"
 vs cur13 ALL 2024/2025/2026: to QB -.0004/+.0020/-.0010 (QB +.0138 in 2025) | take all -.0006/-.0011/+.0003 |
 take half -.0004/-.0006/+.0000 (ADOPTED) | half take + rest to QB -.0008/+.0003/-.0005 (QB 2025 +.0065).
+
+## 2026-12-03 PLAYS CAP / RUN-SIDE TOTAL WEIGHT -- FAIL, off
+Joe on DET@ATL (54.5 total vs week avg 43.7 -> DET 73 plays): "73 plays in this game is crazy high". By total vs the
+week avg 2024-26 (<.85 / .85-.95 / .95-1.05 / 1.05-1.15 / 1.15+): model team pts 57.9/64.5/71.5/79.0/88.0 vs actual
+58.1/67.2/72.3/78.1/89.2 (points calibrated); pass att model 28.7 -> 37.1, actual 31.1 -> 36.4; carries model 23.4 ->
+30.1, actual 27.1/27.2/26.8/26.8/26.2 (flat). The extra volume stands in for the efficiency of high-total games.
+vs cur14, ALL 2024/2025/2026:
+  PLAYS_TOTAL_CAP .03 +.0038/+.0015/+.0128  .05 +.0030/+.0012/+.0099  .08 +.0020/+.0000/+.0063  .10 +.0012/-.0003/+.0042
+  PLAYS_TOTAL_RUN_W 0 +.0035/-.0004/+.0048  .2 +.0022/-.0006/+.0029  .4 +.0010/-.0005/+.0014
+  RUN_W 0 + PLAYS_TOTAL_W .5 +.0041/-.0002/+.0059   RUN_W 0 + EFF_TOTAL_W .2 +.0037/+.0007/+.0019   + EFF .4 +.0052/+.0036/+.0016
+  2026 weeks (cap .08): 3 better, 7 worse; (run 0): 5 better, 6 worse. RB worst every time. Current rule kept.
+
+## 2026-12-03 RAIN / SNOW SPLIT (weather.py) -- ADOPTED (data fix)
+Joe: "snow won't impact the game if they are predicting 6+ mm of precip but its supposed to be snow?". rain_mm now
+counts liquid rain + showers only; snowfall goes to snow_cm (no snow rule -- too few games). History rebuilt: 23 games'
+rain changed, 2 changed tier (2023_18 NYJ@NE 7.7 -> 0.5 mm, 5 cm snow; 2021_17 DET@SEA 2.8 -> 0.6). vs cur14:
+-.0001/+.0000/+.0000 (neutral). Wk13 MIA@DEN: 2.2 cm snow, 0 rain -> no rain cut.

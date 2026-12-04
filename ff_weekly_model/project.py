@@ -237,6 +237,14 @@ GUST_SCALE = None
 GUST_MIN = 25.0
 GUST_CUTS = (0.07, 0.15)
 PLAYS_TOTAL_W = 0.65
+# PLAYS CAP (test, 2026-12-03, Joe on DET@ATL 54.5 total: "73 plays in this game is crazy high"). The total rule is
+# linear, so a total 25% over the week average adds +16% plays; real plays move ~3% across the whole total range.
+# PLAYS_TOTAL_CAP: the rule's change is held to +/- this fraction (.06 = +/-6%). None = off.
+PLAYS_TOTAL_CAP = None
+# PLAYS_TOTAL_RUN_W: the total rule's weight on the RUN side (carries) only; the pass side keeps PLAYS_TOTAL_W.
+# 2024-26 by total vs the week avg (<.85 -> 1.15+): actual carries 27.1 / 27.2 / 26.8 / 26.8 / 26.2 (flat), the
+# model's 23.4 -> 30.1; actual pass att 31.1 -> 36.4, the model's 28.7 -> 37.1. None = same as PLAYS_TOTAL_W.
+PLAYS_TOTAL_RUN_W = None
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
 # team-games by Vegas total, <40 -> 49+: plays 61.6 -> 63.7 (+3%), yards/play 5.13 -> 6.01 (+17%), TDs 1.84 -> 2.86.
@@ -3904,10 +3912,21 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 continue
             new = base[tm]
             if tm in tot and avg_tot:
-                new *= 1 + PLAYS_TOTAL_W * (tot[tm] / avg_tot - 1)
+                d_ = PLAYS_TOTAL_W * (tot[tm] / avg_tot - 1)
+                if PLAYS_TOTAL_CAP is not None:
+                    d_ = min(max(d_, -PLAYS_TOTAL_CAP), PLAYS_TOTAL_CAP)
+                new *= 1 + d_
             f_ = new / base[tm]
-            for k in ("plays", "targets", "pass_att", "nonqb_rush", "qb_rush"):
+            fr_ = f_
+            if PLAYS_TOTAL_RUN_W is not None and tm in tot and avg_tot:
+                fr_ = 1 + PLAYS_TOTAL_RUN_W * (tot[tm] / avg_tot - 1)
+            ps_, rs_ = tp["pass_att"], tp["nonqb_rush"] + tp["qb_rush"]
+            for k in ("targets", "pass_att"):
                 tp[k] *= f_
+            for k in ("nonqb_rush", "qb_rush"):
+                tp[k] *= fr_
+            # plays: each side moved by its own factor (the same as before when fr_ == f_)
+            tp["plays"] *= (f_ * ps_ + fr_ * rs_) / (ps_ + rs_) if ps_ + rs_ else f_
 
     # --- TEAM EXCEPTION LIST (TEAMX): pass share moved by the team's repeated misses
     _TEAMX_RAW.clear()

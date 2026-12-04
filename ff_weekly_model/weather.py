@@ -48,8 +48,11 @@ STADIUMS = {
 COVERED = ("dome", "closed")
 RETRACTABLE = ("ATL97", "DAL00", "HOU00", "IND00", "PHO00")   # counted only when the roof was OPEN (known after)
 COLS = ["game_id", "season", "week", "home_team", "away_team", "gameday", "gametime", "roof",
-        "wind", "gust", "temp", "rain_mm", "source"]
-HOURLY = "wind_speed_10m,wind_gusts_10m,temperature_2m,precipitation"
+        "wind", "gust", "temp", "rain_mm", "snow_cm", "source"]
+# rain_mm counts LIQUID rain only (rain + showers); snow is kept apart in snow_cm, so a snow game does not get the
+# heavy-rain cut (2026-12-03, Joe: "snow won't impact the game if they are predicting 6+ mm of precip but its
+# supposed to be snow?" -- yes; wind and cold rules still apply; too few snow games 2021+ to fit a snow rule).
+HOURLY = "wind_speed_10m,wind_gusts_10m,temperature_2m,precipitation,rain,showers,snowfall"
 
 
 def _get(url, params, tries=3):
@@ -88,15 +91,20 @@ def _at_game(h, gameday, gametime):
         return None
     k = hrs[0]
     v = lambda key, i: h[key][i] if h.get(key) and h[key][i] is not None else None
+    def liquid(i):
+        if v("rain", i) is None:
+            return v("precipitation", i) or 0.0
+        return (v("rain", i) or 0.0) + (v("showers", i) or 0.0)
     return {"wind": v("wind_speed_10m", k), "gust": v("wind_gusts_10m", k), "temp": v("temperature_2m", k),
-            "rain_mm": round(sum(v("precipitation", i) or 0.0 for i in hrs[:3]), 2)}
+            "rain_mm": round(sum(liquid(i) for i in hrs[:3]), 2),
+            "snow_cm": round(sum(v("snowfall", i) or 0.0 for i in hrs[:3]), 2)}
 
 
 def _row(r, w, source):
     return dict(game_id=r["game_id"], season=r["season"], week=r["week"], home_team=r["home_team"],
                 away_team=r["away_team"], gameday=r["gameday"], gametime=r.get("gametime", ""),
                 roof=r.get("roof", ""), wind=_r(w["wind"]), gust=_r(w["gust"]), temp=_r(w["temp"]),
-                rain_mm=w["rain_mm"], source=source)
+                rain_mm=w["rain_mm"], snow_cm=w.get("snow_cm", ""), source=source)
 
 
 def _r(x):
@@ -145,7 +153,8 @@ def forecast(year, week, quiet=False):
             w_.writerows(rows)
     if not quiet:
         bad = [f"{x['away_team']}@{x['home_team']} wind {x['wind']} gust {x['gust']} rain {x['rain_mm']}mm"
-               for x in rows if (x["wind"] or 0) >= 10 or (x["rain_mm"] or 0) >= 2]
+           + (f" snow {x['snow_cm']}cm" if (x.get("snow_cm") or 0) > 0 else "")
+               for x in rows if (x["wind"] or 0) >= 10 or (x["rain_mm"] or 0) >= 2 or (x.get("snow_cm") or 0) >= 1]
         print(f"  ok    weather            {len(rows)} outdoor games" + (f"; notable: {'; '.join(bad)}" if bad else ""))
     return rows
 
