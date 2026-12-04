@@ -58,7 +58,8 @@ def pull(quiet=False):
     # leftovers blocked the pull); a push re-copies the laptop's files anyway
     _git("checkout", "--", ".", check=False)
     _git("clean", "-fdq", "state", check=False)
-    _git("pull", "-q", "--rebase", "--autostash")
+    _git("checkout", "-q", "main", check=False)   # 2026-12-03: a detached clone made every pull fail
+    _git("pull", "-q", "--rebase", "--autostash", "origin", "main")
     st = os.path.join(CLONE, "state")
     man = _manifest()
     took, kept = [], []
@@ -116,10 +117,18 @@ def pull(quiet=False):
 
 def push(msg="laptop: calls / workbook / outputs"):
     _ensure_clone()
+    # 2026-12-03: push used to copy EVERY laptop file up, so a push without a fresh pull sent the laptop's
+    # stale 4:23 PM outputs over the cloud's 7:27 PM lock. Now: the clone is brought up to the cloud's latest
+    # first, and only files CHANGED ON THE LAPTOP since the last sync (hash differs from the manifest) go up.
+    _git("checkout", "--", ".", check=False)
+    _git("clean", "-fdq", "state", check=False)
+    _git("checkout", "-q", "main", check=False)
+    _git("pull", "-q", "--rebase", "origin", "main")
     st = os.path.join(CLONE, "state")
-    n = C.copy_tree(C.ROOT, st, C.state_files(C.ROOT))
     man = _manifest()
-    for rel in C.state_files(C.ROOT):
+    mine = [rel for rel in C.state_files(C.ROOT) if _h(os.path.join(C.ROOT, rel)) != man.get(rel)]
+    n = C.copy_tree(C.ROOT, st, mine)
+    for rel in mine:
         man[rel] = _h(os.path.join(C.ROOT, rel))
     json.dump(man, open(MANIFEST, "w"), indent=0, sort_keys=True)
     _git("add", "-A", "state")
@@ -128,10 +137,10 @@ def push(msg="laptop: calls / workbook / outputs"):
         return True
     _git("commit", "-q", "-m", msg)
     for _ in range(3):
-        if _git("push", "-q", check=False).returncode == 0:
+        if _git("push", "-q", "origin", "HEAD:main", check=False).returncode == 0:
             print(f"  private repo: pushed {n} changed file(s)")
             return True
-        _git("pull", "-q", "--rebase", check=False)
+        _git("pull", "-q", "--rebase", "origin", "main", check=False)
     print("  !! private repo: push failed -- run `python private_sync.py push` again")
     return False
 
