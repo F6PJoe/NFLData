@@ -1803,3 +1803,23 @@ Joe: "snow won't impact the game if they are predicting 6+ mm of precip but its 
 counts liquid rain + showers only; snowfall goes to snow_cm (no snow rule -- too few games). History rebuilt: 23 games'
 rain changed, 2 changed tier (2023_18 NYJ@NE 7.7 -> 0.5 mm, 5 cm snow; 2021_17 DET@SEA 2.8 -> 0.6). vs cur14:
 -.0001/+.0000/+.0000 (neutral). Wk13 MIA@DEN: 2.2 cm snow, 0 rain -> no rain cut.
+
+## 2026-12-04 STAT-LINE ACCURACY: carries / TDs by game total -- CANDIDATE, off pending Joe
+Joe: "I do need the actual stats to be correct not just the fantasy points". New scorecard (scratch statscore.py):
+RMSE per stat (pass att/yds, carries, rush yds, targets, rec, rec yds, TDs) + team pass att / carries. Per team-game
+2024-26, lowest -> highest total vs week avg (model / actual): carries 23.4/27.1 -> 30.1/26.2; rush yds 100/112 ->
+140/122; rush TD .71/.75 -> 1.06/1.38; pass TD 1.09/.82 -> 2.08/1.97. RB ypc already right (4.17/4.02 -> 4.63/4.62).
+Points were right only because too many rush YARDS covered too few rush TDs in shootouts.
+1) STAT_RUN_W / STAT_PASS_W (volume only, points identical by construction, run after the exception list): carries
+   RMSE -.03/-.07/-.07, team carries -.20/-.28/-.29; pass .4: pass att -.02/-.02/-.08. BUT makes RB ypc wrong
+   (high totals 5.24 vs 4.62 actual). Live: pass side moved PHI receivers' points (exception-list replay reads the
+   adjusted targets) -- must be fixed before any use.
+2) PLAYS_TOTAL_RUN_W 0 + TD_TOTAL_W (team TDs x 1 + W x (total/avg - 1)), vs cur16 points ALL 2024/2025/2026:
+   side both .5 +.0049/+.0013/+.0022; split .3 +.0032/-.0011/+.0007, .5 +.0037/-.0008/-.0006, .7 +.0048/+.0004/-.0010,
+   1.0 +.0070/+.0034/+.0004; rush .3 +.0013/-.0004/+.0011, **rush .5 +.0005/+.0004/-.0001**, rush .8 +.0002/+.0028/-.0003;
+   run .2 + rush .5 -.0000/+.0012/-.0006; run .3 + split .5 +.0028/+.0002/-.0015; td split .5 alone +.0024/+.0022/-.0017.
+   rush .5 stat card: carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29, others flat.
+   Weeks (points): 2024 8 better / 8 worse, 2025 6/10, 2026 4/7, all within +/-.014. Points a tie, stats clearly better.
+   Live wk13: DET carries 32.4 -> 28.0, rush yds 164 -> 143, rush TD 1.07 -> 1.46 (Gibbs 24.3 car 129 yds .91 TD 26.1 pts
+   -> 21.3 / 113 / 1.28 / 26.7).
+PLAYS_TOTAL_CAP (2026-12-03) also in code, off. TD_TOTAL_SIDE added to --set's text settings.

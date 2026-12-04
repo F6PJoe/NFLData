@@ -245,6 +245,20 @@ PLAYS_TOTAL_CAP = None
 # 2024-26 by total vs the week avg (<.85 -> 1.15+): actual carries 27.1 / 27.2 / 26.8 / 26.8 / 26.2 (flat), the
 # model's 23.4 -> 30.1; actual pass att 31.1 -> 36.4, the model's 28.7 -> 37.1. None = same as PLAYS_TOTAL_W.
 PLAYS_TOTAL_RUN_W = None
+# STAT-LINE VOLUME (test, 2026-12-04, Joe: "I do need the actual stats to be correct not just the fantasy points").
+# PLAYS_TOTAL_W stays for points, but its extra volume is really efficiency: as the LAST step, each player's
+# carries (STAT_RUN_W) / pass attempts + targets (STAT_PASS_W) are re-set to move with the total only by that weight
+# (0 = ignore the total); yards, TDs, receptions, completions and fumbles stay, so FANTASY POINTS DO NOT CHANGE --
+# yards per carry / attempt / target absorb it. A Teams-tab Plays line is left alone. None = off.
+STAT_RUN_W = None
+STAT_PASS_W = None
+# TDs BY GAME TOTAL (test, 2026-12-04, same study). Per team-game 2024-26, lowest -> highest total vs the week avg:
+# rush TDs model .71 -> 1.06, actual .75 -> 1.38; pass TDs model 1.09 -> 2.08, actual .82 -> 1.97 -- the model's TDs
+# move too little with the total (the extra carries' yards were covering for it). TD_TOTAL_W: team TDs x
+# (1 + W x (game total / week avg - 1)). TD_TOTAL_SIDE: "both" (pass and rush alike), "rush" (all the change on
+# rushing TDs), "split" (a rise goes to rushing TDs, a cut to passing TDs -- the pattern above). None = off.
+TD_TOTAL_W = None
+TD_TOTAL_SIDE = "both"
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
 # team-games by Vegas total, <40 -> 49+: plays 61.6 -> 63.7 (+3%), yards/play 5.13 -> 6.01 (+17%), TDs 1.84 -> 2.86.
@@ -635,6 +649,8 @@ TEAMX_REM = 1
 TEAMX_LG = None      # 1 = measure each miss against that week's league-average miss
 _TEAMX_ADJ = {}      # team -> pass-share change applied this week
 _TEAMX_RAW = {}      # team -> the model's own pass share this week (before the list)
+_STAT_TEAM = {}      # pid -> team (last project_week)
+_STAT_VOL = {}       # team -> (game total / week avg, the plays factor applied) for STAT_RUN_W / STAT_PASS_W
 _TEAMX_LAST = []     # live: [(team, games, same-direction games, avg miss, change, since week)]
 _EXLIST_LAST = []          # live: [(pid, games, low, avg miss, added targets, added pts, since week)]
 _ROLE_TEAM_CUR = {}        # pid -> his team this season (ROLE_PROMO_WHO)
@@ -3624,6 +3640,26 @@ def _fill_in_pts(q, tm, gone):
     return best[1] if best else None
 
 
+def stat_volume(proj):
+    """STAT_RUN_W / STAT_PASS_W: carries / pass attempts + targets re-set to move with the game total only by that
+    weight; yards, TDs, receptions, completions, fumbles kept -- fantasy points unchanged. Runs LAST (after the
+    exception list, which adds targets at the player's own per-target rates and records the model's misses)."""
+    if STAT_RUN_W is None and STAT_PASS_W is None:
+        return
+    for p_, v_ in proj.items():
+        tm_ = _STAT_TEAM.get(p_)
+        if tm_ not in _STAT_VOL or not isinstance(v_, dict):
+            continue
+        ratio_, f_ = _STAT_VOL[tm_]
+        if STAT_RUN_W is not None and v_.get("rush_att"):
+            v_["rush_att"] *= (1 + STAT_RUN_W * (ratio_ - 1)) / f_
+        if STAT_PASS_W is not None:
+            g_ = (1 + STAT_PASS_W * (ratio_ - 1)) / f_
+            for k_ in ("pass_att", "targets"):
+                if v_.get(k_):
+                    v_[k_] *= g_
+
+
 def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                  eff, lg, imp_to_td, tgt_per_att, active, avail=None,
                  qb_patt=None, qb_ratt=None, qb_eff=None,
@@ -3769,6 +3805,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
     team_proj = {}
     _lg_pa = sum(num(h["pass_att"]) for hs_ in tv.values() for h in hs_)
     _lg_ptd = (sum(num(h["pass_td"]) for hs_ in tv.values() for h in hs_) / _lg_pa) if _lg_pa else None
+    _wkg = {t_: g_ for (t_, w_), g_ in games.items() if w_ == week}
+    _wk_tot = {t_: g_["implied"] + _wkg[g_["opp"]]["implied"] for t_, g_ in _wkg.items() if g_.get("opp") in _wkg}
+    _avg_tot = sum(_wk_tot.values()) / len(_wk_tot) if _wk_tot else 0.0
     for tm, hist in tv.items():
         n = len(hist)
         qhist = ([h for h in hist if int(h["week"]) in starter_wks[tm]]
@@ -3876,6 +3915,20 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             # the 21% of rushing TDs taken OUT of the backfield belongs to QBs
             "qb_rush_td": tds * (1 - ptf) * lg["qb_rush_td_frac"],
         }
+        if TD_TOTAL_W and tm in _wk_tot and _avg_tot:
+            tp_ = team_proj[tm]
+            x_ = TD_TOTAL_W * (_wk_tot[tm] / _avg_tot - 1)
+            if TD_TOTAL_SIDE == "both":
+                ks_ = ("pass_td", "rush_td", "qb_rush_td")
+            elif TD_TOTAL_SIDE == "rush" or x_ > 0:          # "split": a rise goes to rushing TDs
+                ks_ = ("rush_td", "qb_rush_td")
+            else:                                            # "split": a cut comes off passing TDs
+                ks_ = ("pass_td",)
+            d_ = tds * x_
+            pool_ = sum(tp_[k_] for k_ in ks_)
+            if pool_ > 0:
+                for k_ in ks_:
+                    tp_[k_] = max(tp_[k_] + d_ * tp_[k_] / pool_, 0.0)
         if _blow:
             d_ = team_proj[tm]["pass_td"] * _blow
             team_proj[tm]["pass_td"] -= d_
@@ -3900,6 +3953,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
 
 
     # --- game-level plays (PLAYS_TOTAL_W)
+    _STAT_VOL.clear()
     if PLAYS_TOTAL_W:
         wk_games = {tm: g for (tm, wk), g in games.items() if wk == week}
         tot = {tm: g["implied"] + wk_games[g["opp"]]["implied"]
@@ -3917,6 +3971,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     d_ = min(max(d_, -PLAYS_TOTAL_CAP), PLAYS_TOTAL_CAP)
                 new *= 1 + d_
             f_ = new / base[tm]
+            if tm in tot and avg_tot and not _TEAM_ADJ.get(tm, {}).get("plays"):
+                _STAT_VOL[tm] = (tot[tm] / avg_tot, f_)
             fr_ = f_
             if PLAYS_TOTAL_RUN_W is not None and tm in tot and avg_tot:
                 fr_ = 1 + PLAYS_TOTAL_RUN_W * (tot[tm] / avg_tot - 1)
@@ -5288,6 +5344,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         tot_ = sum(out[p]["rec_td"] for p in rec_)
         for p in rec_:
             out[p]["rec_td"] = max(out[p]["rec_td"] + d_ * out[p]["rec_td"] / tot_, 0.0)
+    # STAT-LINE VOLUME: each player's team, for stat_volume() (run by the caller AFTER the exception list)
+    _STAT_TEAM.clear()
+    _STAT_TEAM.update({p_: (raw.get(p_) or qraw.get(p_) or (None,))[0] for p_ in out})
     globals()["_LAST_TEAM"] = team_proj   # read by --team-dump (diagnostics)
     return out
 
@@ -5384,7 +5443,7 @@ def main():
         except ValueError:
             globals()[k] = (None if v == "None" else v if k in ("MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
                                                                 "INLINE_TEAM", "PRESEASON_FADE_WHO", "ROLE_PROMO_WHO", "EXLIST_REM_MODE", "GARBAGE", "TEAM_RATE_SRC",
-                                                                "ROUTE_VAC")
+                                                                "ROUTE_VAC", "TD_TOTAL_SIDE")
                             else tuple(float(x) if x.replace(".", "", 1).isdigit() else x
                                        for x in v.split(",") if x))
     prev_year = args.year - 1
@@ -6233,6 +6292,7 @@ def main():
             if pid_ in proj:
                 proj[pid_] = {k: v * f_ for k, v in proj[pid_].items()}
                 print(f"  his line only: {pid_} x{f_:.2f} (teammates unchanged)")
+        stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
         rows = sorted(((points(v, pos.get(pid)), pid)
                        for pid, v in proj.items()), reverse=True)
         cons, cons_label = load_consensus_for(args.year, args.week)
@@ -6429,6 +6489,9 @@ def main():
                          {r["player_id"]: r["team"] for r in by_week[w]},
                          {r["player_id"]: r["position"] for r in by_week[w]})
             exlist_record(_exst, w, {k: (v[1], v[2], v[3]) for k, v in raw_x.items()})
+        if STAT_RUN_W is not None or STAT_PASS_W is not None:
+            proj = {k: dict(v) for k, v in proj.items()}
+            stat_volume(proj)
         for r in by_week[w]:
             pid = r["player_id"]
             if pid not in proj:
