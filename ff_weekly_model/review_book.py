@@ -858,7 +858,10 @@ def build(year, week, run_model=True):
         f_ = lambda x: _num(x) or 0.0
         if q.get("pos") == "QB":
             parts = [("att", f_(q.get("pass_att")), f_(c.get("Pass Att")), 0), ("yds", f_(q.get("pass_yds")), f_(c.get("Pass Yds")), 0),
-                     ("TD", f_(q.get("pass_td")), f_(c.get("Pass TD")), 2), ("rush", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 0)]
+                     ("TD", f_(q.get("pass_td")), f_(c.get("Pass TD")), 2),
+                     # 2026-12-05, Joe: "hard to see rushing projected stats (except yards I think)"
+                     ("car", f_(q.get("rush_att")), f_(c.get("Rush Att")), 1), ("ryds", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 0),
+                     ("rTD", f_(q.get("rush_td")), f_(c.get("Rush TD")), 2)]
         elif q.get("pos") == "RB":
             parts = [("car", f_(q.get("rush_att")), f_(c.get("Rush Att")), 1), ("ryds", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 0),
                      ("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("TD", f_(q.get("rush_td")) + f_(q.get("rec_td")),
