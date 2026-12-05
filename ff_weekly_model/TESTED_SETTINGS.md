@@ -1850,3 +1850,14 @@ rate, capped x.5-x2. vs cur18 ALL 2024/2025/2026 (pos):
   5g/15 +.0006/+.0004/-.0006.
   RB K120 weeks (RB): 2024 5 better / 8 worse, 2025 8/5, 2026 3/4 -- the 2026 gain is wks 11-12 (-.028/-.032).
   Live wk13: +-.05 rush TDs, +-.3 pts (Coleman .51->.56, Warren .32->.27, Swift .44->.49).
+
+## 2026-12-05 WR/TE OWN TD RATE BY TARGET SHARE (TD_OWN_SHARE) -- FAILS, off
+Joe: "what about only the starters, that get, lets say over a 20% target rate (I would test different rates)".
+5+ games this season, projected target share >= s, own TDs/target this season shrunk by K. vs cur19 (RB rule in),
+ALL 2024/2025/2026 (WR; TE):
+  15% K100 -.0022/+.0091/+.0020 (WR -.0032/+.0163/+.0045; TE -.0060/+.0132/+.0006)
+  20% K50  -.0016/+.0099/+.0023   20% K100 -.0011/+.0073/+.0013   20% K200 -.0011/+.0033/+.0005
+  25% K100 +.0006/+.0032/+.0007   30% K100 -.0017/+.0022/-.0000 (WR -.0038/+.0053/+.0006; TE +.0001/+.0020/-.0011)
+  WR 20% only -.0006/+.0056/+.0004   TE 15% only -.0027/+.0025/+.0005   TE 20% only -.0015/+.0018/+.0008
+Same shape every time: 2024 better, 2025 clearly worse, 2026 even to worse. Receivers' TDs regress; the red-zone
+share (RZ_EXP) is the part that carries over.
