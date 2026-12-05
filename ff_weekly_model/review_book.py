@@ -520,6 +520,63 @@ def _games(year, week):
     return out
 
 
+def _weather_notes(year, week):
+    """team -> 'weather (forecast 12-05 09:10): 38F, wind 11 mph (gusts 19), rain 4.7 mm -> model: passing yds -5%, ...'
+    2026-12-05, Joe: "can we put the weather forecast on the top of each team as information for me to have".
+    The cuts are the model's adopted weather rules (project.py WX_CUTS x WX_SCALE, WIND_PASS_PENALTY, RAIN_CUTS x
+    RAIN_SCALE), summed the way the model applies them."""
+    try:
+        import weather as W
+        import project as P
+        wx = W.load(year, week)
+    except Exception:
+        return {}
+    out = {}
+    for g in _read_csv(os.path.join(DATA, "games.csv")):
+        if g["season"] != str(year) or g["week"] != str(week):
+            continue
+        roof = (g.get("roof") or "").lower()
+        r = wx.get((g["home_team"], week))
+        if roof in ("dome", "closed"):
+            txt = "weather: indoors (dome)"
+        elif r is None:
+            txt = ("weather: retractable roof (counted as closed)" if g.get("stadium_id") in W.RETRACTABLE
+                   else "weather: no forecast yet")
+        else:
+            f = lambda k: _num(r.get(k))
+            wind, gust, temp, rain, snow = f("wind"), f("gust"), f("temp"), f("rain_mm"), f("snow_cm")
+            src = (r.get("source") or "").split()
+            when = f"forecast {' '.join(src[-2:])}" if src and src[0] == "forecast" else "actual"
+            bits = []
+            if temp is not None:
+                bits.append(f"{temp:.0f}F")
+            if wind is not None:
+                bits.append(f"wind {wind:.0f} mph" + (f" (gusts {gust:.0f})" if gust else ""))
+            bits.append(f"rain {rain:.1f} mm" if rain else "no rain")
+            if snow:
+                bits.append(f"snow {snow:.1f} cm")
+            py = ry = td = 0.0
+            if wind is not None and wind >= 15:
+                py += P.WX_SCALE * P.WX_CUTS["wind15"]
+            elif wind is not None and wind >= 10:
+                py += P.WX_SCALE * P.WX_CUTS["wind10"]
+            if temp is not None and temp < 40:
+                py += P.WX_SCALE * P.WX_CUTS["cold"]
+            if rain and P.RAIN_SCALE:
+                tier = max((t for t in P.RAIN_CUTS if rain >= t), default=None)
+                if tier is not None:
+                    a, b, c = P.RAIN_CUTS[tier]
+                    py += P.RAIN_SCALE * a; ry += P.RAIN_SCALE * b; td += P.RAIN_SCALE * c
+            cuts = [f"passing yds -{100 * py:.0f}%" if py else "",
+                    f"pass rate -{100 * P.WIND_PASS_PENALTY:.1f} pts" if wind is not None and wind >= P.WIND_THRESHOLD else "",
+                    f"rushing yds -{100 * ry:.0f}%" if ry else "", f"TDs -{100 * td:.0f}%" if td else ""]
+            cuts = [c for c in cuts if c]
+            txt = (f"weather ({when}): " + ", ".join(bits)
+                   + ("  ->  model: " + ", ".join(cuts) if cuts else "  ->  no weather cut"))
+        out[g["home_team"]] = out[g["away_team"]] = txt
+    return out
+
+
 def _last_games(log_rows, pid, week, n=3):
     mine = sorted((x for x in log_rows if x["player_id"] == pid and int(x["week"]) < week),
                   key=lambda x: int(x["week"]))[-n:]
@@ -780,6 +837,7 @@ def build(year, week, run_model=True):
     news = _news(year)
     vol = {r["team"]: r for r in _read_csv(os.path.join(DATA, f"team_volume_{year}_wk{w2}.csv"))}
     games = _games(year, week)
+    wx_notes = _weather_notes(year, week)
     etr = {}
     cons_line = {}      # norm name -> the consensus stat line (2026-12-03, Joe: "see the actual projected stats
     try:                # vs consensus of the players on the calls sheet")
@@ -892,6 +950,8 @@ def build(year, week, run_model=True):
                                            color="C00000" if locked else "000000")
         v = vol.get(tm)
         team_line = gm["vegas"]
+        if wx_notes.get(tm):
+            team_line += "  |  " + wx_notes[tm]
         if v:
             team_line += (f"  |  model: {float(v['plays']):.0f} plays, {float(v['pass_att']):.0f} pass att, "
                           f"{float(v['targets']):.0f} targets, {float(v['nonqb_rush']):.1f} RB carries")
