@@ -1823,3 +1823,16 @@ Points were right only because too many rush YARDS covered too few rush TDs in s
    Live wk13: DET carries 32.4 -> 28.0, rush yds 164 -> 143, rush TD 1.07 -> 1.46 (Gibbs 24.3 car 129 yds .91 TD 26.1 pts
    -> 21.3 / 113 / 1.28 / 26.7).
 PLAYS_TOTAL_CAP (2026-12-03) also in code, off. TD_TOTAL_SIDE added to --set's text settings.
+
+## 2026-12-05 TD FLOOR FOR LOW IMPLIED TOTALS (IMP_TD_FLOOR) -- FAILS, off
+Joe on Ollie Gordon's TDs (MIA implied 10.0 at DEN -16.5 -> team 0.51 TDs). The fitted implied->TD line (2025) gives
+0.58 at 10, 1.03 at 13; 2021-26 actual: 12-14 implied 1.36 TDs (28 games), 14-16 1.27, 16-18 1.74 (~.10 per point).
+Floor = team TDs >= f x implied, vs cur17 ALL 2024/2025/2026: .09 +.0001/+.0009/+.0003; .10 +.0000/+.0024/+.0015;
+.105 +.0003/+.0032/+.0024. Backtest teams under 16 implied: model 1.16 TDs vs 1.19 actual already (floor .10 -> 1.36).
+
+## 2026-12-05 TE SEASON PULL SKIPS GAMES THE BIGGER SAME-POSITION TEAMMATE MISSED (SEASON_PULL_SKIP_BIG_OUT) -- ADOPTED
+Joe on Gavin Bartholomew (3.8 pts, 2.2 tgt; 0.6 tgt a game with Hockenson healthy): "when Hockinson is healthy, he barely
+gets usage". The pull's 3.5 a game came from wk5 (Hockenson 3% snaps) and wk10 (Hockenson out). Now games where a
+same-position teammate with a bigger season target average was out / left early are skipped (only when he plays this
+week). vs cur17 ALL +.0008/-.0001/-.0003, TE +.0041/-.0016/-.0016; TE weeks better/worse 5/7, 9/5, 6/2; changed
+player-weeks' avg miss 3.67->3.64 (107), 2.99->2.95 (147), 2.41->2.29 (27). Wk13: Bartholomew 3.82 -> 2.49 (1.4 tgt).

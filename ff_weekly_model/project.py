@@ -258,7 +258,12 @@ STAT_PASS_W = None
 # (1 + W x (game total / week avg - 1)). TD_TOTAL_SIDE: "both" (pass and rush alike), "rush" (all the change on
 # rushing TDs), "split" (a rise goes to rushing TDs, a cut to passing TDs -- the pattern above). None = off.
 TD_TOTAL_W = 0.5        # ADOPTED 2026-12-05 (with PLAYS_TOTAL_RUN_W 0): points +.0005/+.0004/-.0001 (tie);
-TD_TOTAL_SIDE = "rush"   # carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29
+TD_TOTAL_SIDE = "rush"
+# TD FLOOR FOR LOW IMPLIED TOTALS (test, 2026-12-05, Joe on Ollie Gordon's TDs; MIA implied 10.0 at DEN -16.5).
+# The implied -> TDs line (fit_implied_to_td, last season) is too steep at the bottom: 2025 fit gives 0.58 TDs at
+# 10 implied, 1.03 at 13; 2021-26 actual: implied 12-14 1.36 TDs, 14-16 1.27, 16-18 1.74 (about 0.10 per implied
+# point all the way down). IMP_TD_FLOOR: team TDs at least this x implied points. None = off.
+IMP_TD_FLOOR = None   # carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
 # team-games by Vegas total, <40 -> 49+: plays 61.6 -> 63.7 (+3%), yards/play 5.13 -> 6.01 (+17%), TDs 1.84 -> 2.86.
@@ -1512,6 +1517,11 @@ SEASON_PULL_MATCH_POS = ("WR", "TE")
 SEASON_PULL_MATCH_BIGGER = False   # only teammates with a BIGGER season share than his
 SEASON_PULL_MATCH_IN_ONLY = False  # no pull at all in a week one of those teammates is out
 SEASON_PULL_MATCH_FOR = ("WR", "TE")   # positions whose average is lineup-matched
+# SAME-POSITION STARTER OUT (test, 2026-12-05, Joe on Gavin Bartholomew: "when Hockinson is healthy, he barely
+# gets usage"). His season average skips the games where a teammate AT HIS POSITION with a bigger season target
+# average was out or left early -- only when that teammate plays this week. (Bartholomew 3.5 a game came from
+# wk5, Hockenson 3% snaps, and wk10, Hockenson out.) Narrower than SEASON_PULL_MATCH (WR + TE teammates).
+SEASON_PULL_SKIP_BIG_OUT = True   # ADOPTED 2026-12-05: +.0008/-.0001/-.0003 (tie, 2026 better), TE +.0041/-.0016/-.0016; changed player-weeks better every season
 QB_PASS_TD_HIST_W = 1.0   # TESTED 2026-11-03: 0.5/0.25/0 all worse in 2026; TESTED_SETTINGS.md
 K_RB_RUSH_TD = 150.0   # carries; fit 150-300 flat, 150 best calibrated
 # THIS SEASON'S GOAL-LINE ROLE (2026-11-19, Joe on McCaffrey: "why are we not using his TD rate, or at least getting
@@ -3879,6 +3889,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             gs_ = GS_RUSH * (max(0.0, 1 - GS_RUSH_ID * max(dev_, 0.0)) if GS_RUSH_ID is not None else 1.0)
             rush_att *= max(0.6, 1 + gs_ * g["margin"])
         tds = imp_to_td(g["implied"]) if g else lg["plays"] * 0 + 2.4
+        if IMP_TD_FLOOR and g:
+            tds = max(tds, IMP_TD_FLOOR * g["implied"])
         if TEAM_TD_OWN_W and n:
             own_td = sum(num(h["total_td"]) for h in hist) / n
             tds += TEAM_TD_OWN_W * n / (n + TEAM_TD_OWN_K) * (own_td - tds)
@@ -5071,8 +5083,21 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                             break
                     if good:
                         ok_w.add(w_)
+            bad_w = set()
+            if SEASON_PULL_SKIP_BIG_OUT:
+                own_ = [x for w, x in tgt_cur.get(pid, {}).items() if w < week]
+                own_ = sum(own_) / len(own_) if own_ else 0.0
+                for q, (tq_, _, _) in raw.items():
+                    if q == pid or tq_ != tm_ or pos.get(q) != pos.get(pid):
+                        continue
+                    vq_ = [x for w, x in tgt_cur.get(q, {}).items() if w < week]
+                    if len(vq_) < 2 or sum(vq_) / len(vq_) <= own_:
+                        continue
+                    for w_ in (player_eff.get(pid) or {}):
+                        if 0 < w_ < week and (w_ not in tgt_cur.get(q, {}) or (q, w_) in _EXITS):
+                            bad_w.add(w_)
             gw_ = [c_.get("tgt", 0.0) * fac_.get(w_, 1.0) for w_, c_ in (player_eff.get(pid) or {}).items()
-                   if 0 < w_ < week and (pid, w_) not in _EXITS and (ok_w is None or w_ in ok_w)]
+                   if 0 < w_ < week and (pid, w_) not in _EXITS and (ok_w is None or w_ in ok_w) and w_ not in bad_w]
             if len(gw_) < mg_:
                 continue
             tpg_ = sum(gw_) / len(gw_)
