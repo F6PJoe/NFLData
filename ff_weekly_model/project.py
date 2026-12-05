@@ -258,12 +258,12 @@ STAT_PASS_W = None
 # (1 + W x (game total / week avg - 1)). TD_TOTAL_SIDE: "both" (pass and rush alike), "rush" (all the change on
 # rushing TDs), "split" (a rise goes to rushing TDs, a cut to passing TDs -- the pattern above). None = off.
 TD_TOTAL_W = 0.5        # ADOPTED 2026-12-05 (with PLAYS_TOTAL_RUN_W 0): points +.0005/+.0004/-.0001 (tie);
-TD_TOTAL_SIDE = "rush"
+TD_TOTAL_SIDE = "rush"   # carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29
 # TD FLOOR FOR LOW IMPLIED TOTALS (test, 2026-12-05, Joe on Ollie Gordon's TDs; MIA implied 10.0 at DEN -16.5).
 # The implied -> TDs line (fit_implied_to_td, last season) is too steep at the bottom: 2025 fit gives 0.58 TDs at
 # 10 implied, 1.03 at 13; 2021-26 actual: implied 12-14 1.36 TDs, 14-16 1.27, 16-18 1.74 (about 0.10 per implied
 # point all the way down). IMP_TD_FLOOR: team TDs at least this x implied points. None = off.
-IMP_TD_FLOOR = None   # carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29
+IMP_TD_FLOOR = None   # TESTED 2026-12-05: .09/.10/.105 all worse (TESTED_SETTINGS.md)
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
 # team-games by Vegas total, <40 -> 49+: plays 61.6 -> 63.7 (+3%), yards/play 5.13 -> 6.01 (+17%), TDs 1.84 -> 2.86.
