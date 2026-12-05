@@ -532,7 +532,12 @@ REC_TD_OWN_HIST_W = 1.0
 # min targets a game (WR/TE) or carries a game (RB), his TD weight x (his TDs + K x league rate) / (his chances
 # + K) / league rate -- receiving TDs per target (WR/TE), rushing TDs per carry (RB; proven backs keep theirs).
 # Capped x0.5 - x2. None = off.
-TD_OWN_START = None
+TD_OWN_START = {"RB": (5.0, 12.0, 120.0)}   # RB ADOPTED 2026-12-05 (Joe: "ok push the RB TD rule"): +.0003/-.0001/-.0013, RB +.0010/-.0005/-.0048; WR/TE versions FAIL
+# WR/TE BY TARGET SHARE (test, 2026-12-05, Joe: "what about only the starters, that get, lets say over a 20% target
+# rate (I would test different rates)"). {pos: (min games, min projected target share, K)}: a receiver with min games
+# this season whose projected share of his team's targets is min share+ gets his own TDs per target this season,
+# shrunk by K toward the position rate (capped x.5-x2). None = off.
+TD_OWN_SHARE = None
 # SPREAD OF THE PROJECTIONS (2026-11-05, Joe: "I thought we were pretty bad for
 # TE too ... do any test you think is helpful"). Actual points on our projection
 # have a slope under 1 for TEs every season (.952 / .938 / .906): the top TEs
@@ -4897,6 +4902,16 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     tdw_t[pid] *= m_
                 if _DEBUG_PIDS and pid in _DEBUG_PIDS:
                     print(f"  [debug {pid}] starter TD rate: {td_:.0f} TD / {ch_:.0f} in {len(gs_)} g -> x{m_:.2f}")
+        if TD_OWN_SHARE and pos[pid] in TD_OWN_SHARE and tot_t[tm]:
+            mg_, ms_, k_ = TD_OWN_SHARE[pos[pid]]
+            gs_ = [c for wk, c in (player_eff.get(pid) or {}).items() if 0 < wk < week]
+            lg_ = eff[pos[pid]].get("tdpt", 0.0)
+            if len(gs_) >= mg_ and ts / tot_t[tm] >= ms_ and lg_:
+                ch_ = sum(c["tgt"] for c in gs_); td_ = sum(c["rec_td"] for c in gs_)
+                m_ = min(max((td_ + k_ * lg_) / (ch_ + k_) / lg_, 0.5), 2.0)
+                tdw_t[pid] *= m_
+                if _DEBUG_PIDS and pid in _DEBUG_PIDS:
+                    print(f"  [debug {pid}] share TD rate: share {ts / tot_t[tm]:.2f}, {td_:.0f} TD / {ch_:.0f} tgt -> x{m_:.2f}")
         if RZ_EXP and rz_use is not None and rz_use.get(pid):
             a_ = [0.0] * 8
             for wk, c in rz_use[pid].items():
@@ -5484,7 +5499,7 @@ def main():
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3
             globals()[k] = {a.split(":")[0]: float(a.split(":")[1]) for a in v.split(",") if a}
             continue
-        if k in ("TGT_TRIM", "TOP_SHRINK", "TOP_RANK_BOOST", "TGT_TRIM_OWN", "SEASON_PULL", "TD_OWN_START"):           # WR:0.85/8,TE:0.85/5.5 | WR:14/0.85
+        if k in ("TGT_TRIM", "TOP_SHRINK", "TOP_RANK_BOOST", "TGT_TRIM_OWN", "SEASON_PULL", "TD_OWN_START", "TD_OWN_SHARE"):           # WR:0.85/8,TE:0.85/5.5 | WR:14/0.85
             globals()[k] = None if v == "None" else {
                 a.split(":")[0]: tuple(float(x) for x in a.split(":")[1].split("/")) for a in v.split(",") if a}
             continue

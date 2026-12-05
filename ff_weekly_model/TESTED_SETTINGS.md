@@ -1836,3 +1836,17 @@ gets usage". The pull's 3.5 a game came from wk5 (Hockenson 3% snaps) and wk10 (
 same-position teammate with a bigger season target average was out / left early are skipped (only when he plays this
 week). vs cur17 ALL +.0008/-.0001/-.0003, TE +.0041/-.0016/-.0016; TE weeks better/worse 5/7, 9/5, 6/2; changed
 player-weeks' avg miss 3.67->3.64 (107), 2.99->2.95 (147), 2.41->2.29 (27). Wk13: Bartholomew 3.82 -> 2.49 (1.4 tgt).
+
+## 2026-12-05 STARTERS' OWN TD RATE (TD_OWN_START) -- WR/TE FAIL; RB 5g/12 car/K120 ADOPTED (Joe: "ok push the RB TD rule")
+Joe: "a TD rule that we should test on starters only ... carry their TD rate this season more, maybe also only after a
+certain number of games" (earlier own-rate tests included low-usage players). {pos: (min games, min usage a game, K)}:
+this season only, WR/TE TDs per target, RB TDs per carry (proven backs keep theirs), shrunk by K toward the position
+rate, capped x.5-x2. vs cur18 ALL 2024/2025/2026 (pos):
+  all 5g WR6/TE4/RB12, K 50/50/80   +.0013/+.0101/+.0027 (WR +.0004/+.0182/+.0076, TE +.0071/+.0180/+.0064)
+  all K 150/150/250                 +.0002/+.0043/+.0007    loose 4g WR5/TE3.5/RB10 K100/150  -.0008/+.0092/+.0036
+  strict 6g WR7/TE5/RB14 K75/120    +.0022/+.0048/-.0004    WR 5/6/50 alone +.0015/+.0066/+.0022   TE 5/4/50 alone -.0010/+.0029/+.0019
+  RB 5g 12 car: K50 +.0007/-.0002/-.0018 (RB +.0021/-.0012/-.0067); K80 +.0005/-.0001/-.0015; **K120 +.0003/-.0001/-.0013
+  (RB +.0010/-.0005/-.0048)**; K200 +.0002/-.0000/-.0010; 4g/10 car K80 +.0011/+.0016/-.0015; 6g/14 +.0009/-.0003/-.0008;
+  5g/15 +.0006/+.0004/-.0006.
+  RB K120 weeks (RB): 2024 5 better / 8 worse, 2025 8/5, 2026 3/4 -- the 2026 gain is wks 11-12 (-.028/-.032).
+  Live wk13: +-.05 rush TDs, +-.3 pts (Coleman .51->.56, Warren .32->.27, Swift .44->.49).
