@@ -101,6 +101,8 @@ jobs:
           python ff_weekly_model/cloud_run.py bootstrap
           # Sleeper snapshots: keep the last 10 days
           find ff_projections/cached/sleeper -name 'players_nfl_*.json' -mtime +10 -delete 2>/dev/null || true
+          # replay caches (exception list / team list): keyed on code + settings + stats content; keep 3 days
+          find ff_weekly_model/data/exlist_cache -name '*.csv' -mtime +3 -delete 2>/dev/null || true
 
       - name: Daily refresh
         if: steps.gate.outputs.what != 'skip'
@@ -111,6 +113,10 @@ jobs:
           echo "season $Y week $W"
           if [ ! -f "data/review_${Y}_wk$(printf %02d $W).csv" ]; then
             python refresh_inputs.py --year $Y --week $W     # first run of a new week builds everything
+          elif [ "$(python cloud_run.py ran-today --private ../_private)" = "yes" ]; then
+            # 2026-12-05 speed-up: once a day; lock.py re-pulls injuries / club pages / rosters / Sleeper / news /
+            # ESPN / lines / weather forecast on every run
+            echo "daily refresh already done today -- skipped (the lock step pulls the late news itself)"
           else
             python refresh_inputs.py --year $Y
           fi

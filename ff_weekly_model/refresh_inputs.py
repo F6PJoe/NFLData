@@ -220,16 +220,9 @@ def main():
              os.path.join(UTIL, f"snaps_{y}.csv"), 500, y)
     # weather history for played games (rain, storms) -- the WR storm rule and the rain backtests need each
     # finished week in it (2026-12-03: week 12's KC@BUF storm was missing until rebuilt by hand)
-    try:
+    try:                 # only the missing played games (2026-12-05: was a full 2021+ rebuild on every run)
         import weather
-        hp = os.path.join(DATA, "weather_hist.csv")
-        have = max((int(r["week"]) for r in csv.DictReader(open(hp, encoding="utf-8"))
-                    if r["season"] == str(y)), default=0) if os.path.exists(hp) else 0
-        played = max((int(r["week"]) for r in csv.DictReader(open(os.path.join(DATA, "games.csv"), encoding="utf-8"))
-                      if r["season"] == str(y) and r.get("game_type") == "REG"
-                      and r.get("home_score") not in ("", None)), default=0)
-        if played > have:
-            weather.history(2021, y)
+        weather.update_history(y)
     except Exception as e:
         print(f"  WARN  weather history    not updated ({type(e).__name__})")
     refresh_sleeper()

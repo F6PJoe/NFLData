@@ -174,6 +174,50 @@ def load(year, week=None):
     return out
 
 
+def update_history(year):
+    """add only this season's played outdoor games MISSING from weather_hist.csv (2026-12-05: the daily refresh
+    rebuilt every season 2021+ on each cloud run -- a dome game played (Thursday KC@LA) never lands in the outdoor
+    history, so "week 13 played > week 12 in the history" stayed true and each run spent ~5 min on Open-Meteo).
+    A game the archive has no data for yet (it lags a few days) is left out and tried again next time."""
+    hp = os.path.join(DATA, "weather_hist.csv")
+    if not os.path.exists(hp):
+        return history(2021, year)
+    with open(hp, encoding="utf-8") as fh:
+        if next(csv.reader(fh), []) != COLS:        # older layout (before snow_cm): rebuild once
+            return history(2021, year)
+    have = {r["game_id"] for r in csv.DictReader(open(hp, encoding="utf-8"))}
+    miss = [r for r in _games(lambda r: r["season"] == str(year) and r.get("home_score") not in ("", None))
+            if r["game_id"] not in have]
+    if not miss:
+        print("  ok    weather history    up to date")
+        return 0
+    by_st = {}
+    for r in miss:
+        by_st.setdefault(r["stadium_id"], []).append(r)
+    rows = []
+    for sid, gs in sorted(by_st.items()):
+        lat, lon = STADIUMS[sid]
+        d0 = min(g["gameday"] for g in gs)
+        d1 = (datetime.date.fromisoformat(max(g["gameday"] for g in gs)) + datetime.timedelta(days=1)).isoformat()
+        try:
+            h = _get("https://archive-api.open-meteo.com/v1/archive",
+                     {"latitude": lat, "longitude": lon, "hourly": HOURLY, "wind_speed_unit": "mph",
+                      "temperature_unit": "fahrenheit", "timezone": "America/New_York",
+                      "start_date": d0, "end_date": d1})["hourly"]
+        except Exception as e:
+            print(f"  {sid}: archive failed ({type(e).__name__})")
+            continue
+        for g in gs:
+            w = _at_game(h, g["gameday"], g.get("gametime"))
+            if w and w.get("wind") is not None:
+                rows.append(_row(g, w, "archive"))
+    if rows:
+        with open(hp, "a", newline="", encoding="utf-8") as fh:
+            csv.DictWriter(fh, fieldnames=COLS).writerows(rows)
+    print(f"  ok    weather history    {len(rows)} of {len(miss)} missing game(s) added")
+    return len(rows)
+
+
 def history(y0, y1):
     """archive weather for every outdoor game in seasons y0..y1 -> data/weather_hist.csv"""
     games = _games(lambda r: y0 <= int(r["season"]) <= y1 and r.get("home_score") not in ("", None))

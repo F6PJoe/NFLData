@@ -526,6 +526,13 @@ REC_TD_POS_EXP = 1.0
 # and none moved us toward consensus / FTN (WR 300: WR stars +.06 / +.08 further).
 REC_TD_OWN_K = None
 REC_TD_OWN_HIST_W = 1.0
+# STARTERS' OWN TD RATE (test, 2026-12-05, Joe: "a TD rule that we should test on starters only ... carry their TD
+# rate this season more, maybe also only after a certain number of games" -- earlier own-rate tests included
+# low-usage players whose rate is noise). {pos: (min games, min usage a game, K)}: with min games THIS season at
+# min targets a game (WR/TE) or carries a game (RB), his TD weight x (his TDs + K x league rate) / (his chances
+# + K) / league rate -- receiving TDs per target (WR/TE), rushing TDs per carry (RB; proven backs keep theirs).
+# Capped x0.5 - x2. None = off.
+TD_OWN_START = None
 # SPREAD OF THE PROJECTIONS (2026-11-05, Joe: "I thought we were pretty bad for
 # TE too ... do any test you think is helpful"). Actual points on our projection
 # have a slope under 1 for TEs every season (.952 / .938 / .906): the top TEs
@@ -3294,13 +3301,22 @@ def teamx_misses(raw, teams_cur, week):
     return out
 
 
+def _file_sig(fp):
+    """the stats file's CONTENT hash for the replay cache keys (2026-12-05: keyed on size + mtime, every cloud run
+    re-downloads the file, so the cache never hit and each projection version replayed the season twice)."""
+    import hashlib
+    if not os.path.exists(fp):
+        return 0
+    with open(fp, "rb") as fh:
+        return hashlib.sha1(fh.read()).hexdigest()
+
+
 def teamx_replay(year, week, sets, version):
     """Live: the model's own team projections this season (list off), cached like exlist_replay."""
     import hashlib, subprocess
     stats = os.path.join(DATA, f"stats_player_week_{year}.csv")
     key = hashlib.sha1(open(os.path.abspath(__file__), "rb").read()
-                       + repr((sorted(sets), version, os.path.getsize(stats) if os.path.exists(stats) else 0,
-                               os.path.getmtime(stats) if os.path.exists(stats) else 0)).encode()).hexdigest()[:12]
+                       + repr((sorted(sets), version, _file_sig(stats))).encode()).hexdigest()[:12]
     cdir = os.path.join(DATA, "exlist_cache")
     os.makedirs(cdir, exist_ok=True)
     fp = os.path.join(cdir, f"teamx_{year}_{key}.csv")
@@ -3450,8 +3466,7 @@ def exlist_replay(year, week, sets, version):
     import hashlib, subprocess
     stats = os.path.join(DATA, f"stats_player_week_{year}.csv")
     key = hashlib.sha1(open(os.path.abspath(__file__), "rb").read()
-                       + repr((sorted(sets), version, os.path.getsize(stats) if os.path.exists(stats) else 0,
-                               os.path.getmtime(stats) if os.path.exists(stats) else 0)).encode()).hexdigest()[:12]
+                       + repr((sorted(sets), version, _file_sig(stats))).encode()).hexdigest()[:12]
     cdir = os.path.join(DATA, "exlist_cache")
     os.makedirs(cdir, exist_ok=True)
     fp = os.path.join(cdir, f"replay_{year}_{key}.csv")
@@ -4867,6 +4882,21 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if tier_r and TIER_CAL_TD and pid in tier1:
             tdw_t[pid] *= tier_r["tdpt"]
         tdw_c[pid] = (cs / tot_c[tm] if tot_c[tm] else 0.0) * mc
+        if TD_OWN_START and pos[pid] in TD_OWN_START:
+            mg_, mu_, k_ = TD_OWN_START[pos[pid]]
+            gs_ = [c for wk, c in (player_eff.get(pid) or {}).items() if 0 < wk < week]
+            rush_ = pos[pid] == "RB"
+            ch_ = sum(c["car"] if rush_ else c["tgt"] for c in gs_)
+            td_ = sum(c["rush_td"] if rush_ else c["rec_td"] for c in gs_)
+            lg_ = eff[pos[pid]].get("tdpc" if rush_ else "tdpt", 0.0)
+            if len(gs_) >= mg_ and ch_ / len(gs_) >= mu_ and lg_ and not (rush_ and hist):
+                m_ = min(max((td_ + k_ * lg_) / (ch_ + k_) / lg_, 0.5), 2.0)
+                if rush_:
+                    tdw_c[pid] *= m_
+                else:
+                    tdw_t[pid] *= m_
+                if _DEBUG_PIDS and pid in _DEBUG_PIDS:
+                    print(f"  [debug {pid}] starter TD rate: {td_:.0f} TD / {ch_:.0f} in {len(gs_)} g -> x{m_:.2f}")
         if RZ_EXP and rz_use is not None and rz_use.get(pid):
             a_ = [0.0] * 8
             for wk, c in rz_use[pid].items():
@@ -5454,7 +5484,7 @@ def main():
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3
             globals()[k] = {a.split(":")[0]: float(a.split(":")[1]) for a in v.split(",") if a}
             continue
-        if k in ("TGT_TRIM", "TOP_SHRINK", "TOP_RANK_BOOST", "TGT_TRIM_OWN", "SEASON_PULL"):           # WR:0.85/8,TE:0.85/5.5 | WR:14/0.85
+        if k in ("TGT_TRIM", "TOP_SHRINK", "TOP_RANK_BOOST", "TGT_TRIM_OWN", "SEASON_PULL", "TD_OWN_START"):           # WR:0.85/8,TE:0.85/5.5 | WR:14/0.85
             globals()[k] = None if v == "None" else {
                 a.split(":")[0]: tuple(float(x) for x in a.split(":")[1].split("/")) for a in v.split(",") if a}
             continue

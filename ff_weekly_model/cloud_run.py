@@ -307,7 +307,7 @@ def week_now():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["gate", "restore", "save", "bootstrap", "mark", "week"])
+    ap.add_argument("cmd", choices=["gate", "restore", "save", "bootstrap", "mark", "week", "ran-today"])
     ap.add_argument("--private")
     ap.add_argument("--what")
     ap.add_argument("--key", default="")
@@ -327,6 +327,14 @@ def main():
     elif a.cmd == "week":
         y, w = week_now()
         print(y, w)
+    elif a.cmd == "ran-today":
+        # 2026-12-05 (Joe: "I need to find a way for this process to run quicker, especially close to game kick
+        # offs"): the daily refresh (stats, play-by-play, snaps, depth charts, weather history, season builds) runs
+        # on the day's FIRST successful run only; every lock / refresh still re-pulls the injury report, club pages,
+        # rosters, Sleeper, news, ESPN's list, lines and the weather forecast itself (lock.py / late_news.py)
+        today = f"{datetime.date.today():%Y-%m-%d}"
+        print("yes" if any(v.startswith(today) for k, v in _runs(a.private).items()
+                           if k.startswith(("refresh", "lock"))) else "no")
 
 
 if __name__ == "__main__":
