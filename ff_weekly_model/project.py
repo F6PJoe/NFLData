@@ -244,7 +244,7 @@ PLAYS_TOTAL_CAP = None
 # PLAYS_TOTAL_RUN_W: the total rule's weight on the RUN side (carries) only; the pass side keeps PLAYS_TOTAL_W.
 # 2024-26 by total vs the week avg (<.85 -> 1.15+): actual carries 27.1 / 27.2 / 26.8 / 26.8 / 26.2 (flat), the
 # model's 23.4 -> 30.1; actual pass att 31.1 -> 36.4, the model's 28.7 -> 37.1. None = same as PLAYS_TOTAL_W.
-PLAYS_TOTAL_RUN_W = None
+PLAYS_TOTAL_RUN_W = 0.0   # ADOPTED 2026-12-05 with TD_TOTAL_W .5 rush (Joe: "the actual stat projections should lineup more accurately")
 # STAT-LINE VOLUME (test, 2026-12-04, Joe: "I do need the actual stats to be correct not just the fantasy points").
 # PLAYS_TOTAL_W stays for points, but its extra volume is really efficiency: as the LAST step, each player's
 # carries (STAT_RUN_W) / pass attempts + targets (STAT_PASS_W) are re-set to move with the total only by that weight
@@ -257,8 +257,8 @@ STAT_PASS_W = None
 # move too little with the total (the extra carries' yards were covering for it). TD_TOTAL_W: team TDs x
 # (1 + W x (game total / week avg - 1)). TD_TOTAL_SIDE: "both" (pass and rush alike), "rush" (all the change on
 # rushing TDs), "split" (a rise goes to rushing TDs, a cut to passing TDs -- the pattern above). None = off.
-TD_TOTAL_W = None
-TD_TOTAL_SIDE = "both"
+TD_TOTAL_W = 0.5        # ADOPTED 2026-12-05 (with PLAYS_TOTAL_RUN_W 0): points +.0005/+.0004/-.0001 (tie);
+TD_TOTAL_SIDE = "rush"   # carries -.034/-.064/-.070, rush yds -.043/-.057/-.207, team carries -.20/-.27/-.29
 # GAME TOTAL -> EFFICIENCY (test, 2026-11-25, Joe: "should we be taking plays away just because its a low total
 # game? both teams still might run a lot of plays, they might just not amount to as many touchdowns"). 2021-26
 # team-games by Vegas total, <40 -> 49+: plays 61.6 -> 63.7 (+3%), yards/play 5.13 -> 6.01 (+17%), TDs 1.84 -> 2.86.

@@ -1804,7 +1804,7 @@ counts liquid rain + showers only; snowfall goes to snow_cm (no snow rule -- too
 rain changed, 2 changed tier (2023_18 NYJ@NE 7.7 -> 0.5 mm, 5 cm snow; 2021_17 DET@SEA 2.8 -> 0.6). vs cur14:
 -.0001/+.0000/+.0000 (neutral). Wk13 MIA@DEN: 2.2 cm snow, 0 rain -> no rain cut.
 
-## 2026-12-04 STAT-LINE ACCURACY: carries / TDs by game total -- CANDIDATE, off pending Joe
+## 2026-12-04 STAT-LINE ACCURACY: carries / TDs by game total -- ADOPTED 2026-12-05 (PLAYS_TOTAL_RUN_W 0 + TD_TOTAL_W .5 rush; Joe: "the actual stat projections should lineup more accurately")
 Joe: "I do need the actual stats to be correct not just the fantasy points". New scorecard (scratch statscore.py):
 RMSE per stat (pass att/yds, carries, rush yds, targets, rec, rec yds, TDs) + team pass att / carries. Per team-game
 2024-26, lowest -> highest total vs week avg (model / actual): carries 23.4/27.1 -> 30.1/26.2; rush yds 100/112 ->
