@@ -1057,7 +1057,7 @@ def build(year, week, run_model=True):
                         if call and not read_review.parse_decision(call)[2]:
                             problems.append((tm, vals["Player"], f"call '{call}' not understood -- treated as PLAY"))
                         for name, x in (("QB carries", rush), ("QB yds/carry", ypc), ("QB pass TDs", ptd), ("QB passing %", ppct)):
-                            if x and g != "QB":
+                            if x and g != "QB" and not (name == "QB yds/carry" and g in ("RB", "WR")):
                                 problems.append((tm, vals["Player"], f"{name} {x} on a {g} -- QBs only, ignored"))
                             elif x and read_review.rush_number(x) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' is not a number -- ignored"))

@@ -6362,6 +6362,15 @@ def main():
             if pid_ in proj:
                 proj[pid_] = {k: v * f_ for k, v in proj[pid_].items()}
                 print(f"  his line only: {pid_} x{f_:.2f} (teammates unchanged)")
+        # RB / WR yards per carry from the sheet (2026-12-06, Joe on Jacobs back from the finger: "is there a
+        # number that would get his projection up"). The "QB yds/carry" cell on a non-QB row sets his rushing
+        # yards = projected carries x that number, applied last so nothing rescales it. Carries and TDs untouched.
+        for pid_, y_ in _QB_YPC_CALL.items():
+            if pid_ in proj and pos.get(pid_) != "QB" and proj[pid_].get("rush_att", 0.0) > 0:
+                old_ = proj[pid_].get("rush_yds", 0.0)
+                proj[pid_]["rush_yds"] = proj[pid_]["rush_att"] * y_
+                print(f"  YPC (non-QB): {name.get(pid_, pid_)} -- {y_:g} yds/carry (sheet): rushing yds "
+                      f"{old_:.1f} -> {proj[pid_]['rush_yds']:.1f}")
         stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
         rows = sorted(((points(v, pos.get(pid)), pid)
                        for pid, v in proj.items()), reverse=True)
