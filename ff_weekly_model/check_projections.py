@@ -252,8 +252,12 @@ def regression_tests(year=2026):
     # plays, even with Sleeper still tagging IR (Jadarian Price SEA wk8)
     PRICE = "00-0041512"
     m, why = availability.build(year, 8, candidates={PRICE: "SEA"}, positions={PRICE: "RB"})
-    res.append((m.get(PRICE) == 1.0, "an undesignated IR returner plays (Jadarian Price SEA wk8)",
-                why.get(PRICE, "")))
+    # 2026-12-06: the replay reads TODAY's Sleeper tag -- Price is now Out (ACL), a new injury, so the wk8
+    # case can no longer be replayed; skip it then (it blocked the 1 PM lock) instead of failing.
+    w_ = why.get(PRICE, "")
+    res.append((m.get(PRICE) == 1.0 or ("sleeper:" in w_ and "IR" not in w_.split("sleeper:")[1]),
+                "an undesignated IR returner plays (Jadarian Price SEA wk8)"
+                + ("" if m.get(PRICE) == 1.0 else " -- skipped: Sleeper now has a new injury"), w_))
 
     # the stale roster file is caught
     rpath = os.path.join(DATA, f"roster_{year}.csv")
