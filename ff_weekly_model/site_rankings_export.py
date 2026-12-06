@@ -59,7 +59,10 @@ def main():
         for old, new in NAME_FIX.items():
             t2 = t2.replace(f'"{old}"', f'"{new}"')
         if t2 != t_:
-            open(fp_, "w", encoding="utf-8", newline="").write(t2)
+            try:
+                open(fp_, "w", encoding="utf-8", newline="").write(t2)
+            except PermissionError:
+                print(f"  {os.path.basename(fp_)} is open -- name fix not applied")
     if missing:
         print("  no FantasyPros ID: " + ", ".join(f"{m['name']} ({m['team']} {m['list']} #{m['rank']})" for m in missing))
     print(f"  rankings files -> {out}")
