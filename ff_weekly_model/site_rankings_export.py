@@ -16,6 +16,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 RK = os.path.join(os.path.dirname(HERE), "ff_rankings")
 
 
+NAME_FIX = {"James Cook III": "James Cook"}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--year", type=int, required=True)
@@ -48,6 +51,15 @@ def main():
         write(f"consensus_{slot.lower()}.csv", [((p["player_name"], p["player_team_id"], slot), 0.0) for p in fp])
     json.dump({"year": str(Y), "week": str(W), "phase": "F6P MODEL"}, open(os.path.join(out, "manifest.json"), "w"))
     missing = se.write_exports(out, ["HALF", "PPR", "STD"], session=sess)
+    # Name fixes in the rankings files (Joe 2026-12-06: "change James Cook III to James Cook")
+    import glob
+    for fp_ in glob.glob(os.path.join(out, "NFL_*_Weekly_Rankings.csv")):
+        t_ = open(fp_, encoding="utf-8").read()
+        t2 = t_
+        for old, new in NAME_FIX.items():
+            t2 = t2.replace(f'"{old}"', f'"{new}"')
+        if t2 != t_:
+            open(fp_, "w", encoding="utf-8", newline="").write(t2)
     if missing:
         print("  no FantasyPros ID: " + ", ".join(f"{m['name']} ({m['team']} {m['list']} #{m['rank']})" for m in missing))
     print(f"  rankings files -> {out}")
