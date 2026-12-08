@@ -53,6 +53,17 @@ COLS = ["game_id", "season", "week", "home_team", "away_team", "gameday", "gamet
 # heavy-rain cut (2026-12-03, Joe: "snow won't impact the game if they are predicting 6+ mm of precip but its
 # supposed to be snow?" -- yes; wind and cold rules still apply; too few snow games 2021+ to fit a snow rule).
 HOURLY = "wind_speed_10m,wind_gusts_10m,temperature_2m,precipitation,rain,showers,snowfall"
+# MEASURED RAIN (2026-12-08, Joe: "we need to find the actual rain that feel to properly backtest"): the archive
+# (a reanalysis) put 14.1 mm on TEN wk13 when the airport measured 1.8 in the game window (35 mm fell 10-11 AM), and
+# it called 8 team-games 2023-26 heavy rain that were nearly dry. The history's rain_mm is now the hourly
+# precipitation measured at each stadium's nearest airport weather station (ASOS, via the Iowa Environmental Mesonet,
+# free, no key) over the game's first 3 hours -- source "...+asos". Snow games keep the archive's liquid rain (ASOS
+# counts melted snow). Stadiums with no station (abroad) keep the archive.
+ASOS = {"ATL97": "ATL", "BAL00": "DMH", "BOS00": "OWD", "BUF00": "BUF", "BUF01": "BUF", "CAR00": "CLT",
+        "CHI98": "MDW", "CIN00": "LUK", "CLE00": "BKL", "DAL00": "GKY", "DEN00": "DEN", "GNB00": "GRB",
+        "HOU00": "HOU", "IND00": "IND", "JAX00": "CRG", "KAN00": "MKC", "MIA00": "OPF", "NAS00": "BNA",
+        "NYC01": "TEB", "PHI00": "PHL", "PHO00": "GEU", "PIT00": "AGC", "SEA00": "BFI", "SFO01": "SJC",
+        "TAM00": "TPA", "WAS00": "DCA"}
 
 
 def _get(url, params, tries=3):
@@ -98,6 +109,69 @@ def _at_game(h, gameday, gametime):
     return {"wind": v("wind_speed_10m", k), "gust": v("wind_gusts_10m", k), "temp": v("temperature_2m", k),
             "rain_mm": round(sum(liquid(i) for i in hrs[:3]), 2),
             "snow_cm": round(sum(v("snowfall", i) or 0.0 for i in hrs[:3]), 2)}
+
+
+def _asos(station, d0, d1):
+    """{'YYYY-MM-DD HH': precipitation inches} -- hourly routine reports (:53) from the IEM ASOS service."""
+    q = ("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?" + urllib.parse.urlencode(
+        {"station": station, "data": "p01i", "tz": "America/New_York", "format": "onlycomma", "latlon": "no",
+         "missing": "empty", "trace": "0.0001", "direct": "no", "report_type": "3",
+         "year1": d0.year, "month1": d0.month, "day1": d0.day, "year2": d1.year, "month2": d1.month, "day2": d1.day}))
+    req = urllib.request.Request(q, headers={"User-Agent": "weather-study/1.0"})
+    with urllib.request.urlopen(req, timeout=120) as fh:
+        lines = fh.read().decode("utf-8").splitlines()
+    out = {}
+    for r in csv.DictReader(lines):
+        try:
+            out[r["valid"][:13]] = float(r["p01i"])
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+def measured_rain(rows):
+    """rows (history dicts, in place): rain_mm -> the airport's measured rain over the game's first 3 hours, for
+    every row not yet measured. A game the station has no full window for is marked tried ("no asos") so the
+    daily refresh does not ask again. -> number measured."""
+    by = {}
+    for r in rows:
+        src = r.get("source") or ""
+        if "asos" in src:
+            continue
+        sid = r.get("stadium_id") or _STADIUM_OF.get(r["game_id"])
+        if sid in ASOS:
+            by.setdefault(ASOS[sid], []).append(r)
+    n = 0
+    for st, rs in sorted(by.items()):
+        days = [datetime.date.fromisoformat(r["gameday"]) for r in rs]
+        try:
+            obs = _asos(st, min(days), max(days) + datetime.timedelta(days=1))
+        except Exception as e:
+            print(f"  {st}: airport rain failed ({type(e).__name__})")
+            continue
+        for r in rs:
+            t0 = datetime.datetime.strptime(f"{r['gameday']} {r.get('gametime') or '13:00'}",
+                                            "%Y-%m-%d %H:%M").replace(minute=0)
+            v = [obs.get((t0 + datetime.timedelta(hours=k)).strftime("%Y-%m-%d %H")) for k in range(3)]
+            if any(x is None for x in v):
+                r["source"] = (r.get("source") or "") + " (no asos)"
+                continue
+            if not float(r.get("snow_cm") or 0):          # snow: keep the archive's liquid rain
+                r["rain_mm"] = round(sum(x if x >= 0.001 else 0.0 for x in v) * 25.4, 2)
+            r["source"] = (r.get("source") or "") + "+asos"
+            n += 1
+        time.sleep(1)
+    return n
+
+
+_STADIUM_OF = {}
+
+
+def _stadiums():
+    if not _STADIUM_OF:
+        for g in _games(lambda r: True):
+            _STADIUM_OF[g["game_id"]] = g.get("stadium_id")
+    return _STADIUM_OF
 
 
 def _row(r, w, source):
@@ -185,7 +259,17 @@ def update_history(year):
     with open(hp, encoding="utf-8") as fh:
         if next(csv.reader(fh), []) != COLS:        # older layout (before snow_cm): rebuild once
             return history(2021, year)
-    have = {r["game_id"] for r in csv.DictReader(open(hp, encoding="utf-8"))}
+    old = list(csv.DictReader(open(hp, encoding="utf-8")))
+    have = {r["game_id"] for r in old}
+    _stadiums()
+    todo = [r for r in old if "asos" not in (r.get("source") or "")]
+    if todo:                                   # first run after 2026-12-08, then only games the station lacked
+        n_ = measured_rain(todo)
+        with open(hp, "w", newline="", encoding="utf-8") as fh:
+            w_ = csv.DictWriter(fh, fieldnames=COLS)
+            w_.writeheader()
+            w_.writerows(old)
+        print(f"  ok    weather history    airport rain for {n_} older game(s)")
     miss = [r for r in _games(lambda r: r["season"] == str(year) and r.get("home_score") not in ("", None))
             if r["game_id"] not in have]
     if not miss:
@@ -211,6 +295,7 @@ def update_history(year):
             w = _at_game(h, g["gameday"], g.get("gametime"))
             if w and w.get("wind") is not None:
                 rows.append(_row(g, w, "archive"))
+    measured_rain(rows)
     if rows:
         with open(hp, "a", newline="", encoding="utf-8") as fh:
             csv.DictWriter(fh, fieldnames=COLS).writerows(rows)
@@ -244,6 +329,8 @@ def history(y0, y1):
                 rows.append(_row(g, w, "archive"))
         print(f"  {sid}: {len(gs)} games", flush=True)
         time.sleep(1)
+    _stadiums()
+    print(f"  airport rain: {measured_rain(rows)} games measured")
     with open(os.path.join(DATA, "weather_hist.csv"), "w", newline="", encoding="utf-8") as fh:
         w_ = csv.DictWriter(fh, fieldnames=COLS)
         w_.writeheader()

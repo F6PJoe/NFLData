@@ -1926,3 +1926,18 @@ Forecast vs measured, wet games wks 12-13 (final forecast before kickoff): 24.5 
 WEATHER OVERRIDE BUILT: Teams tab "Wind (mph)" / "Rain (mm)" (+ a Forecast column) -> team_adjust csv -> project.py
 replaces both teams' game wind / rain before any weather rule. Tested wk14 ATL@CLE 20 mph / 8 mm: only ATL / CLE moved
 (Sanders 13.7 -> 12.1, Penix 12.6 -> 11.0, London 11.1 -> 9.9).
+
+## 2026-12-08 ADOPTED: MEASURED-RAIN RULE + 20+ MPH WIND LEVEL (Joe: "yes, I think it makes sense to adopt the two
+## new rules, I want whatever is going to improve things. We clearly got the weather wrong last week")
+weather_hist.csv rain_mm is now the nearest airport's measured rain over the game's first 3 hours (weather.py ASOS,
+933 games; 22 without a full station window and 18 abroad keep the archive); update_history measures new games.
+RAIN_SCALE 1.0, RAIN_CUTS {2: (.08, .01, .18), 6: (.15, .02, .30)}, RAIN_RATE (2, .03), RAIN_FCST_MULT .6 (live
+forecast rain x .6), WIND20_YDS .15, WIND20_RATE .05. Full package (cur21, real history file incl. the storm rule on
+measured rain) vs cur20, ALL 2024/2025/2026: -.0046/-.0015/-.0106 (QB -.026/-.002/-.046, WR -.001/-.004/-.007, TE
+-.003/-.001/-.012, RB .000/+.001/+.003). Stat lines: pass att -.002/-.040/-.030, pass yds -.181/-.151/-.364, rec yds
+-.009/-.013/-.031, pass TD -.004/.000/-.004, team pass att -.003/-.028/-.036, team carries -.004/-.014/-.020; rush
+yds +.018/+.021/+.017. Week by week 2026: wk2 -.023, wk3 -.020, wk4 +.008, wk5 -.015, wk8 -.030, wk9 -.011, wk12 -.036,
+wk13 +.015. Team-tab weather line shows forecast rain "counted as" x .6 and the new cuts.
+WR-pull vs exception list (Joe: "is it possible the wr season pull and exception list were conflicting"): they overlap
+-- in the wrpull version the list adds a bit less (Golden wk12 +1.25 -> +1.14 targets; Burden off wk12); the published
+model never ran the pull.

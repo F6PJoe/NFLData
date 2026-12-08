@@ -579,7 +579,14 @@ def _weather_notes(year, week):
             if snow:
                 bits.append(f"snow {snow:.1f} cm")
             py = ry = td = 0.0
-            if wind is not None and wind >= 15:
+            rate = 0.0
+            if rain and (r.get("source") or "").startswith("forecast"):
+                rain_m = rain * P.RAIN_FCST_MULT          # the model reads forecast rain on the measured scale
+                bits[-1] += f" (counted as {rain_m:.1f})"
+                rain = rain_m
+            if wind is not None and wind >= 20 and P.WIND20_YDS:
+                py += P.WIND20_YDS
+            elif wind is not None and wind >= 15:
                 py += P.WX_SCALE * P.WX_CUTS["wind15"]
             elif wind is not None and wind >= 10:
                 py += P.WX_SCALE * P.WX_CUTS["wind10"]
@@ -590,8 +597,14 @@ def _weather_notes(year, week):
                 if tier is not None:
                     a, b, c = P.RAIN_CUTS[tier]
                     py += P.RAIN_SCALE * a; ry += P.RAIN_SCALE * b; td += P.RAIN_SCALE * c
+            if wind is not None and wind >= P.WIND_THRESHOLD:
+                rate += P.WIND_PASS_PENALTY
+            if wind is not None and wind >= 20 and P.WIND20_RATE:
+                rate += P.WIND20_RATE
+            if rain and P.RAIN_RATE and rain >= P.RAIN_RATE[0]:
+                rate += P.RAIN_RATE[1]
             cuts = [f"passing yds -{100 * py:.0f}%" if py else "",
-                    f"pass rate -{100 * P.WIND_PASS_PENALTY:.1f} pts" if wind is not None and wind >= P.WIND_THRESHOLD else "",
+                    f"pass rate -{100 * rate:.1f} pts" if rate else "",
                     f"rushing yds -{100 * ry:.0f}%" if ry else "", f"TDs -{100 * td:.0f}%" if td else ""]
             cuts = [c for c in cuts if c]
             txt = (f"weather ({when}): " + ", ".join(bits)

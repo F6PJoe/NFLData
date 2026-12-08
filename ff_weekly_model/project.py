@@ -220,8 +220,16 @@ WX_CUTS = {"wind15": 0.085, "wind10": 0.06, "cold": 0.015}
 # rain over a game's 3 hours (weather.py), 2021-26 outdoor team-games vs the team's own season average, wind <15:
 #   2-6 mm (92): yds/pass .96, yds/carry .96, TDs .92   6+ mm (34): yds/pass .84-.90, yds/carry .91-1.05, TDs .74-.76
 # RAIN_SCALE x these cuts: passing + receiving yards, rushing yards, and every TD (pass / rec / rush). None = off.
-RAIN_SCALE = 0.5   # ADOPTED 2026-11-26 (Joe: "go for what you recommend"): +.0003/-.0019/-.0057, passes outright
-RAIN_CUTS = {2.0: (0.04, 0.04, 0.08), 6.0: (0.13, 0.07, 0.25)}    # rain mm -> (pass yds, rush yds, TDs)
+RAIN_SCALE = 1.0   # 2026-12-08: face value, on MEASURED rain (was .5 on the archive's, ADOPTED 2026-11-26)
+RAIN_CUTS = {2.0: (0.08, 0.01, 0.18), 6.0: (0.15, 0.02, 0.30)}    # rain mm -> (pass yds, rush yds, TDs)
+# ADOPTED 2026-12-08 (Joe: "I want whatever is going to improve things. We clearly got the weather wrong last week")
+# with RAIN_RATE (2, .03), the history's rain now MEASURED at the nearest airport (weather.py ASOS): vs the old rule on
+# archive rain ALL -.0067/+.0001/-.0108; pass yds -.220/-.028/-.350, pass att -.002/-.018/-.030, team carries
+# -.004/-.010/-.020, rush yds +.018/+.010/+.017. Was {2: (.04, .04, .08), 6: (.13, .07, .25)} x .5 on the archive.
+# RAIN_FCST_MULT: the live forecast ran ~1.7x the airport's measured rain in wet games wks 12-13 (24.5 vs 14.1 mm, 6 of
+# 7 high: PIT 6.1 vs 2.8, CHI 5.4 vs 3.0, TEN 3.3 vs 1.8) -- forecast rain is scaled to the measured scale the rule
+# was fit on. Joe's own rain on the Teams tab is NOT scaled. Re-check as games come in.
+RAIN_FCST_MULT = 0.6
 # HOUR-BY-HOUR WEATHER (2026-12-08, Joe: "Checking the hour-by-hour and adjusting closer to game time is
 # important" -- CIN@CLE wk13: 16 mph at kickoff, 22-23 gusting 40 in the 2nd half). Test settings, None = as before
 # (wind = nflverse / kickoff hour, rain = the game's first 3 hours). WX_WIND_SRC "mean" / "max" / "late": the wind
@@ -240,9 +248,9 @@ RAIN_SMOOTH = None
 # WIND20_YDS: passing-yards cut at 20+ mph (face value, replaces the 15+ one); WIND20_RATE: extra pass-rate cut at 20+.
 # RAIN_RATE (mm, cut[, underdog cut]): pass-rate cut at that much rain. RAIN_T2 (pass yds, rush yds, TDs): heavy-rain
 # cuts at face value instead of tier 2 x RAIN_SCALE. None = off.
-WIND20_YDS = None
-WIND20_RATE = None
-RAIN_RATE = None
+WIND20_YDS = 0.15     # ADOPTED 2026-12-08 with WIND20_RATE .05 (Joe: "adopt the two new rules"): ALL .0000/-.0018/.0000
+WIND20_RATE = 0.05    # (only 2025 had 20+ mph games), WR 2025 -.004, pass yds -.097, pass att -.022
+RAIN_RATE = (2.0, 0.03)   # ADOPTED 2026-12-08 with the measured-rain cuts above
 RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
@@ -1786,6 +1794,8 @@ def load_games(year):
                 if not (r.get("temp") or "").strip() and w_.get("temp") not in (None, ""):
                     temp = float(w_["temp"])
             rain = float(w_["rain_mm"]) if w_ and w_.get("rain_mm") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
+            if w_ and (w_.get("source") or "").startswith("forecast"):
+                rain *= RAIN_FCST_MULT             # forecast -> the measured scale the rain rule was fit on
             if w_ and r["roof"] not in ("dome", "closed"):
                 if WX_WIND_SRC and w_.get(f"wind_{WX_WIND_SRC}") not in (None, ""):
                     wind = float(w_[f"wind_{WX_WIND_SRC}"])
