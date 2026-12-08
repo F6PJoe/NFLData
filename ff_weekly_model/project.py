@@ -234,6 +234,16 @@ RAIN_SRC = None
 # (a, b, c): rain cut slides from 0 at a mm to tier 1 at b mm to tier 2 at c mm. None = the steps.
 WX_SMOOTH = None
 RAIN_SMOOTH = None
+# STRONGER LEVELS (test, 2026-12-08, Joe: "I'm good testing the stronger wind levels" / "why are we not cutting pass
+# attempts at all for heavy rain?"). No-weather model 2023-26 vs dry+calm games: wind 20-25 dry att -15%, pass yds
+# -22% (8 team-games); heavy rain 6mm+ att -7.5% (favored -12%, underdog -4%), pass yds -15%, TDs -35%, rush yds -2%.
+# WIND20_YDS: passing-yards cut at 20+ mph (face value, replaces the 15+ one); WIND20_RATE: extra pass-rate cut at 20+.
+# RAIN_RATE (mm, cut[, underdog cut]): pass-rate cut at that much rain. RAIN_T2 (pass yds, rush yds, TDs): heavy-rain
+# cuts at face value instead of tier 2 x RAIN_SCALE. None = off.
+WIND20_YDS = None
+WIND20_RATE = None
+RAIN_RATE = None
+RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
 # gusts 25-35 (170) ypa .93, pass TD .84, TDs .81. GUST_SCALE x (GUST_CUTS pass+rec yds, pass+rec TDs) when the
@@ -1932,6 +1942,10 @@ def load_team_adjust(year, week):
             if qo:
                 v = float(qo)
                 a["qb_own"] = v / 100 if v > 1 else v
+            for k_ in ("wind", "rain"):                 # Joe's weather read (Teams tab, 2026-12-08)
+                x_ = (r.get(k_) or "").strip()
+                if x_:
+                    a[k_] = float(x_)
             if tm and a:
                 out[tm] = a
     return out
@@ -3910,6 +3924,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             prate -= WIND_PASS_PENALTY * min(max((g["wind"] - WX_SMOOTH[0]) / (WX_SMOOTH[1] - WX_SMOOTH[0]), 0.0), 1.0)
         elif g and g["wind"] >= WIND_THRESHOLD:
             prate -= WIND_PASS_PENALTY
+        if g and WIND20_RATE and g["wind"] >= 20:          # 20+ mph: an extra pass-rate cut (test)
+            prate -= WIND20_RATE
+        if g and RAIN_RATE and (g.get("rain") or 0.0) >= RAIN_RATE[0]:   # heavy rain: fewer dropbacks (test)
+            prate -= RAIN_RATE[1] if (g.get("margin") or 0.0) > 0 or len(RAIN_RATE) < 3 else RAIN_RATE[2]
         dropbacks = plays * prate
         if GS_PASS_ID is not None and g and "margin" in g:
             dropbacks *= min(max(1 + g["margin"] * (GS_PASS_BASE + GS_PASS_ID * dev_), 0.8), 1.2)
@@ -5253,6 +5271,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             wd = g_.get("wind") or 0.0
             if WX_SMOOTH:                       # sliding cut, no cliff at 10 / 15 mph (test)
                 cut += WX_CUTS["wind15"] * min(max((wd - WX_SMOOTH[0]) / (WX_SMOOTH[1] - WX_SMOOTH[0]), 0.0), 1.0)
+            elif wd >= 20 and WIND20_YDS:                   # 20+ mph level (test): its own passing-yards cut
+                cut += WIND20_YDS / WX_SCALE
             elif wd >= 15:
                 cut += WX_CUTS["wind15"]
             elif wd >= 10:
@@ -5306,6 +5326,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         cut_ = c_
             if cut_:
                 py_, ry_, td_ = (1 - RAIN_SCALE * c for c in cut_)
+                if RAIN_T2 and rn_ >= max(RAIN_CUTS):      # heavy rain, its own cuts at face value (test)
+                    py_, ry_, td_ = (1 - c for c in RAIN_T2)
                 if RUNQB_MIN and pid in qraw and v.get("rush_att", 0.0) >= RUNQB_MIN:
                     for k in ("rec_yds", "pass_yds"):
                         if k in v:
@@ -5538,6 +5560,10 @@ def main():
                  "REC_TD_OWN_K", "SEASON_PULL_MIN_GAP", "SEASON_PULL_CONSERVE", "POS_SPREAD", "HALF_LIFE_TGT_POS", "VAC_EQ_POS", "CHANGED_KT_POS", "SHARE_PRIOR_FADE", "FADE_GROUPS"):
             globals()[k] = None if v == "None" else {
                 a.split(":")[0]: float(a.split(":")[1]) for a in v.split(",") if a}
+            continue
+        if k == "RAIN_CUTS":        # "2:0.04/0.04/0.08,6:0.13/0.07/0.25" (test)
+            globals()[k] = {float(t.split(":")[0]): tuple(float(x) for x in t.split(":")[1].split("/"))
+                            for t in v.split(",") if t}
             continue
         try:
             globals()[k] = float(v)
@@ -6020,6 +6046,20 @@ def main():
         globals()["_TEAM_ADJ"] = {} if args.ignore_sheet else load_team_adjust(args.year, args.week)
         for tm_, a_ in _TEAM_ADJ.items():
             print(f"  team sheet: {tm_} " + ", ".join(f"{k} {v:g}" for k, v in a_.items()))
+        # WEATHER OVERRIDE (2026-12-08, Joe: "I'm good with an override of the weather"): his wind / rain for a game
+        # replace the forecast for both teams before any weather rule reads them
+        for tm_, a_ in _TEAM_ADJ.items():
+            g_ = games_cur.get((tm_, args.week))
+            if not g_ or not ("wind" in a_ or "rain" in a_):
+                continue
+            for k_ in ((tm_, args.week), (g_.get("opp"), args.week)):
+                if k_ in games_cur:
+                    if "wind" in a_:
+                        games_cur[k_]["wind"] = a_["wind"]
+                    if "rain" in a_:
+                        games_cur[k_]["rain"] = a_["rain"]
+            print(f"  WEATHER (your call): {tm_}/{g_.get('opp')} -- " + ", ".join(
+                f"{k} {a_[k]:g}" for k in ("wind", "rain") if k in a_))
         if args.pool:
             # RE-RUN a past week with the player pool as it was LOCKED: today's
             # Sleeper tags would otherwise rule out players who did play then.

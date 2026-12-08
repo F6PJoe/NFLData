@@ -77,7 +77,10 @@ KEY_TAB = "Key"
 TEAMS_TAB = "Teams"
 # Teams tab (2026-11-19, Joe: "yes add it") -- the team sheet, data/team_adjust_<yr>_wk<NN>.csv
 TEAM_INPUTS = [("Pass rate", "pass_rate"), ("Plays", "plays"), ("QB run share", "qb_rush_share"),
-               ("QB own passing", "qb_own"), ("Note", "note")]
+               ("QB own passing", "qb_own"), ("Wind (mph)", "wind"), ("Rain (mm)", "rain"), ("Note", "note")]
+# Wind / Rain (2026-12-08, Joe: "I'm good with an override of the weather"): his own read of the game's weather
+# (e.g. Kevin Roth's pregame update) replaces the forecast for BOTH teams in that game; the model's weather cuts
+# then run on his numbers. Wind = sustained mph at kickoff; rain = mm over the game's first 3 hours.
 # what Joe edits, in the order kept in the sync state (older state files hold
 # only the first three -- padded with blanks)
 EDIT_KEYS = ("role", "call", "note", "rush", "ypc", "ptd", "ppct")
@@ -317,6 +320,11 @@ def write_teams(ws, year, week, order, games, now, sty):
     """The Teams tab: one row per team this week; green cells = the team sheet."""
     Font, PatternFill, Alignment, Border, Side = sty
     adj = {r["team"]: r for r in _read_csv(team_adjust_path(year, week))}
+    try:
+        import weather as W
+        wx_ = W.load(year, week)          # (home team, week) -> forecast / actual row
+    except Exception:
+        wx_ = {}
     vol = {r["team"]: r for r in _read_csv(os.path.join(DATA, f"team_volume_{year}_wk{week:02d}.csv"))}
     season = {}
     for r in _read_csv(os.path.join(DATA, f"team_weekly_{year}.csv")):
@@ -338,15 +346,17 @@ def write_teams(ws, year, week, order, games, now, sty):
     lines = ("Pass rate: % of plays that are dropbacks (passes + sacks + scrambles) -- compare 'Season pass rate'. "
              "Plays: plays per game. QB run share: % of the team's runs the QB takes.",
              "QB own passing: % of the team's passing yards and catches built on THIS week's QB's own passing "
-             "instead of what his receivers did with earlier QBs (model 25%; 100 = all him -- a new, better QB).",
+             "instead of what his receivers did with earlier QBs (model 25%; 100 = all him -- a new, better QB). "
+             "WIND / RAIN: your read of the game's weather, replacing the forecast for BOTH teams (wind = mph at "
+             "kickoff; rain = mm over the first 3 hours: light 1-2, steady 3-6, heavy 6+; 1 inch = 25 mm).",
              "Lines do NOT carry to next week -- each week's tab starts from that week's sheet. "
              "Model pass rate = what the projections use THIS week (team history + QB style + game script + wind). "
              "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
              "as FAVOURITE / UNDERDOG (games in brackets).")
     for i, t in enumerate(lines):
         ws.cell(2 + i, 1, t).font = BF
-    hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Note",
-           "Season pass rate", "Model pass rate", "Trailing", "Leading", "As favorite", "As underdog",
+    hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Wind (mph)", "Rain (mm)", "Note",
+           "Forecast (wind / rain)", "Season pass rate", "Model pass rate", "Trailing", "Leading", "As favorite", "As underdog",
            "Model plays", "Model pass att", "Model runs", "Locked"]
     HR = 6
     for j, h in enumerate(hdr, 1):
@@ -361,7 +371,10 @@ def write_teams(ws, year, week, order, games, now, sty):
         a_ = adj.get(tm, {})
         v_ = vol.get(tm, {})
         sp = season.get(tm)
-        vals = [tm, gm.get("opp", "")] + [_sheet_num_safe(a_.get(k, "")) for _, k in TEAM_INPUTS] + [
+        w_ = wx_.get((tm, week)) or wx_.get((gm.get("opp", ""), week))
+        fc_ = (f"{_num(w_.get('wind')):.0f} mph / {_num(w_.get('rain_mm')) or 0:.1f} mm"
+               if w_ and _num(w_.get("wind")) is not None else ("indoors" if not w_ else ""))
+        vals = [tm, gm.get("opp", "")] + [_sheet_num_safe(a_.get(k, "")) for _, k in TEAM_INPUTS] + [fc_,
             round(100 * sp[0] / sp[1]) if sp and sp[1] else None,
             # the model's own pass rate THIS week (2026-12-03, Joe: "is the season pass rate ... the one being used"):
             # as DROPBACKS (pass attempts + sacks + scrambles), the same measure as the season column: projected
@@ -382,7 +395,7 @@ def write_teams(ws, year, week, order, games, now, sty):
                 c.fill = LOCK
             elif hdr[j - 1] in [n for n, _ in TEAM_INPUTS]:
                 c.fill, c.border = INPUT, BOX
-    for col, wd in zip("ABCDEFGHIJKLMNOPQ", (7, 6, 10, 8, 11, 13, 60, 11, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
+    for col, wd in zip("ABCDEFGHIJKLMNOPQRST", (7, 6, 10, 8, 11, 13, 10, 10, 50, 16, 11, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = ws.cell(HR + 1, 2)
     ws.sheet_properties.tabColor = "375623"
@@ -532,11 +545,20 @@ def _weather_notes(year, week):
     except Exception:
         return {}
     out = {}
+    adj = {r_["team"]: r_ for r_ in _read_csv(team_adjust_path(year, week))}
     for g in _read_csv(os.path.join(DATA, "games.csv")):
         if g["season"] != str(year) or g["week"] != str(week):
             continue
         roof = (g.get("roof") or "").lower()
         r = wx.get((g["home_team"], week))
+        mine = [a for a in (adj.get(g["home_team"]), adj.get(g["away_team"])) if a and (a.get("wind") or a.get("rain"))]
+        if mine and r is not None:
+            r = dict(r)
+            if mine[0].get("wind"):
+                r["wind"] = mine[0]["wind"]
+            if mine[0].get("rain"):
+                r["rain_mm"] = mine[0]["rain"]
+            r["source"] = "your call"
         if roof in ("dome", "closed"):
             txt = "weather: indoors (dome)"
         elif r is None:
@@ -546,7 +568,8 @@ def _weather_notes(year, week):
             f = lambda k: _num(r.get(k))
             wind, gust, temp, rain, snow = f("wind"), f("gust"), f("temp"), f("rain_mm"), f("snow_cm")
             src = (r.get("source") or "").split()
-            when = f"forecast {' '.join(src[-2:])}" if src and src[0] == "forecast" else "actual"
+            when = (f"forecast {' '.join(src[-2:])}" if src and src[0] == "forecast"
+                    else "YOUR CALL (Teams tab)" if r.get("source") == "your call" else "actual")
             bits = []
             if temp is not None:
                 bits.append(f"{temp:.0f}F")
@@ -660,6 +683,11 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "receiving yards and TDs, each by his share. Attempts, completions and rushing do not change. If QB pass "
      "TDs is also filled, that sets his TDs after this.", "115  =  15% more passing"),
     ("Note", "anything", "For you only -- the model ignores it.", ""),
+    ("Teams tab: Wind (mph) / Rain (mm)", "a number",
+     "Your read of the game's weather (e.g. a pregame weather update) -- replaces the forecast for BOTH teams in "
+     "that game; the model's wind and rain cuts then run on your numbers. Wind = sustained mph at kickoff. Rain = "
+     "mm over the game's first 3 hours (light 1-2, steady 3-6, heavy 6+; 1 inch = 25 mm). Blank = the forecast.",
+     "TEN: wind 12, rain 2"),
     ("Teams tab: Pass rate / Plays / QB run share / QB own passing", "a number (60 = 60%)",
      "Replaces the model's number for the WHOLE team (the team sheet). QB own passing = how much of the "
      "team's passing yards and catches come from this week's QB's own passing (model 25%) -- 100 for a new, "

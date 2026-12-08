@@ -1892,3 +1892,37 @@ Test settings added (off): WX_WIND_SRC (wind_<src> column of weather_hist), RAIN
   sliding wind 5-15  -.0000/-.0008/-.0010 but pass yds +.057/-.047/+.133, team pass att +.021/-.005/+.048 (points from
     the wrong stat); 4-14 +.0013/+.0005/-.0011, 6-16 -.0012/+.0008/-.0008, 5-12 +.0009/+.0003/-.0007 -- no stable spot. fails
   sliding rain 1-2-6 +.0004/-.0005/-.0002, 1-3-8 +.0001/+.0001/+.0001 -- neutral, fails
+
+## 2026-12-08 STRONGER WIND / HEAVY RAIN / MEASURED RAIN + WEATHER OVERRIDE (Teams tab)
+Joe: "should we apply the cuts differently for a team that is favored vs underdogs?" / "why are we not cutting pass
+attempts at all for heavy rain?" / "I'm good testing the stronger wind levels" / "we need to find the actual rain".
+No-weather model 2023-26 vs dry+calm: bad weather favored -- att -6%, pass yds -13%, TDs -8%, rush yds -13%, pts -11%;
+underdog -- att -2.5%, pass yds -12%, TDs -29%, rush yds +10%, pts -14% (40 team-games each). Wind 15-20 dry: att -2%,
+pass yds -8%, pts -6% (58); 20-25 dry: att -15%, pass yds -22%, pts -15% (8). Avg gusts 30-40 dry: no effect (48).
+Vegas totals already drop with wind (15-20 -3%, 20-25 -5%, 25+ -9% vs the week avg).
+New test settings (off): WIND20_YDS / WIND20_RATE, RAIN_RATE (mm, cut[, underdog cut]), RAIN_T2, RAIN_CUTS via --set
+("2:a/b/c,6:a/b/c"). vs cur20 (archive rain), ALL 2024/2025/2026:
+  wind 20+ yds .10 rate .03  .0000/-.0013/.0000   .15/.05 .0000/-.0018/.0000 (WR 2025 -.004; pass yds -.097, att -.022)
+  .20/.08 .0000/-.0021/.0000 (QB 2025 +.0013)  rate .05 only .0000/-.0012/.0000  -- only 2025 has 20+ games; .15/.05 passes
+  heavy-rain pass rate 6mm .04   +.0004/+.0001/-.0028    fav .06 dog .02 +.0004/+.0003/-.0038
+  heavy-rain cuts .15/.02/.35    +.0008/-.0005/-.0102 (QB 2024 +.0067)    .13/.035/.25 +.0005/-.0004/-.0073
+MEASURED RAIN: hourly precipitation at each stadium's nearest airport (Iowa Environmental Mesonet ASOS, 25 stations,
+2021-26; scratch measure.py -> measured.csv, 1,017 games). Correlation with the points shortfall: measured -.161, archive
+-.099. Archive said 6mm+ where the airport measured <2mm in 8 team-games (4 the other way). TEN wk13: airport 1.8 mm in
+the game window (35 mm fell 10-11 AM), archive 14.1. No-weather model vs measured rain (2023-26): 0.5-2mm pts .971
+(TDs .885); 2-6mm att .898, pass yds .793, TDs .651, pts .782 (28); 6-12mm pts .894 (20); 12+ pts .613 (4).
+Backtests with measured rain in the history (WX_HIST_FILE):
+  current rules, measured input vs cur20        -.0025/+.0000/+.0014
+  vs that (mbase): heavy .15/.02/.35   -.0006/+.0001/-.0083   pass rate 6mm .04 -.0003/.0000/-.0031
+    face value 1mm .02/0/.07, 3mm .15/.02/.30 + rate 3mm .04   -.0020/+.0001/-.0099
+    face value 1mm .01/0/.04, 3mm .10/.02/.20 + rate .03       -.0009/-.0001/-.0057
+    face value 2mm .08/.01/.18, 6mm .15/.02/.30 (mcal3)        -.0041/-.0003/-.0111
+    mcal3 + pass rate 2mm .03 (mcal4)                          -.0043/+.0001/-.0122
+  mcal4 vs cur20: -.0067/+.0001/-.0108; stat lines pass att -.002/-.018/-.030, pass yds -.220/-.028/-.350, rec yds
+  -.022/-.005/-.038, pass TD -.004/+.001/-.004, team pass att -.003/-.013/-.036, team carries -.004/-.010/-.020, rush yds
+  +.018/+.010/+.017. Best candidate (needs measured rain in the history + a forecast scale live).
+Forecast vs measured, wet games wks 12-13 (final forecast before kickoff): 24.5 mm forecast vs 14.1 measured over 7 games
+(6 of 7 high; PIT 6.1 vs 2.8, CHI 5.4 vs 3.0, TEN 3.3 vs 1.8) -> forecast ~1.7x measured.
+WEATHER OVERRIDE BUILT: Teams tab "Wind (mph)" / "Rain (mm)" (+ a Forecast column) -> team_adjust csv -> project.py
+replaces both teams' game wind / rain before any weather rule. Tested wk14 ATL@CLE 20 mph / 8 mm: only ATL / CLE moved
+(Sanders 13.7 -> 12.1, Penix 12.6 -> 11.0, London 11.1 -> 9.9).
