@@ -222,6 +222,18 @@ WX_CUTS = {"wind15": 0.085, "wind10": 0.06, "cold": 0.015}
 # RAIN_SCALE x these cuts: passing + receiving yards, rushing yards, and every TD (pass / rec / rush). None = off.
 RAIN_SCALE = 0.5   # ADOPTED 2026-11-26 (Joe: "go for what you recommend"): +.0003/-.0019/-.0057, passes outright
 RAIN_CUTS = {2.0: (0.04, 0.04, 0.08), 6.0: (0.13, 0.07, 0.25)}    # rain mm -> (pass yds, rush yds, TDs)
+# HOUR-BY-HOUR WEATHER (2026-12-08, Joe: "Checking the hour-by-hour and adjusting closer to game time is
+# important" -- CIN@CLE wk13: 16 mph at kickoff, 22-23 gusting 40 in the 2nd half). Test settings, None = as before
+# (wind = nflverse / kickoff hour, rain = the game's first 3 hours). WX_WIND_SRC "mean" / "max" / "late": the wind
+# over the game's 4 hours (kickoff hour + 3) from weather.py's hourly columns; RAIN_SRC "rain4": rain over 4 hours.
+WX_WIND_SRC = None
+RAIN_SRC = None
+# SLIDING CUTS (test, 2026-12-08): forecasts miss wind by ~3 mph (wks 12-13 vs the recorded game wind), so a step at
+# 15 mph / 6 mm flips a whole cut on a small miss (TEN wk13: 6.4 -> 3.3 mm took the heavy cut off 35 min before
+# kickoff). WX_SMOOTH (lo, hi): wind cut and pass-rate penalty slide from 0 at lo mph to full at hi. RAIN_SMOOTH
+# (a, b, c): rain cut slides from 0 at a mm to tier 1 at b mm to tier 2 at c mm. None = the steps.
+WX_SMOOTH = None
+RAIN_SMOOTH = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
 # gusts 25-35 (170) ypa .93, pass TD .84, TDs .81. GUST_SCALE x (GUST_CUTS pass+rec yds, pass+rec TDs) when the
@@ -1764,6 +1776,11 @@ def load_games(year):
                 if not (r.get("temp") or "").strip() and w_.get("temp") not in (None, ""):
                     temp = float(w_["temp"])
             rain = float(w_["rain_mm"]) if w_ and w_.get("rain_mm") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
+            if w_ and r["roof"] not in ("dome", "closed"):
+                if WX_WIND_SRC and w_.get(f"wind_{WX_WIND_SRC}") not in (None, ""):
+                    wind = float(w_[f"wind_{WX_WIND_SRC}"])
+                if RAIN_SRC and w_.get(RAIN_SRC) not in (None, ""):
+                    rain = float(w_[RAIN_SRC])
             gust = float(w_["gust"]) if w_ and w_.get("gust") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
             # margin = expected points for minus against (positive = favoured)
             out[(r["home_team"], wk)] = {"implied": tot / 2 + spr / 2, "wind": wind, "rain": rain, "gust": gust,
@@ -3889,7 +3906,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 qbr = (n_ * sum(float(h["qb_rush_share"]) for h in hw) / n_ + WOWY_K_TEAM * qbr) / (n_ + WOWY_K_TEAM)
         g = games.get((tm, week))
         dev_ = prate - lg["pass_rate"]          # GS_PASS_ID / GS_RUSH_ID team type
-        if g and g["wind"] >= WIND_THRESHOLD:
+        if g and WX_SMOOTH:
+            prate -= WIND_PASS_PENALTY * min(max((g["wind"] - WX_SMOOTH[0]) / (WX_SMOOTH[1] - WX_SMOOTH[0]), 0.0), 1.0)
+        elif g and g["wind"] >= WIND_THRESHOLD:
             prate -= WIND_PASS_PENALTY
         dropbacks = plays * prate
         if GS_PASS_ID is not None and g and "margin" in g:
@@ -5232,7 +5251,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 continue
             cut = 0.0
             wd = g_.get("wind") or 0.0
-            if wd >= 15:
+            if WX_SMOOTH:                       # sliding cut, no cliff at 10 / 15 mph (test)
+                cut += WX_CUTS["wind15"] * min(max((wd - WX_SMOOTH[0]) / (WX_SMOOTH[1] - WX_SMOOTH[0]), 0.0), 1.0)
+            elif wd >= 15:
                 cut += WX_CUTS["wind15"]
             elif wd >= 10:
                 cut += WX_CUTS["wind10"]
@@ -5270,9 +5291,19 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             g_ = games.get((tm_, week)) if tm_ else None
             rn_ = (g_ or {}).get("rain") or 0.0
             cut_ = None
-            for lim_, c_ in sorted(RAIN_CUTS.items()):
-                if rn_ >= lim_:
-                    cut_ = c_
+            if RAIN_SMOOTH:                     # sliding cut (test): 0 at a, tier 1 at b, tier 2 at c and up
+                a_, b_, c3_ = RAIN_SMOOTH
+                t1_, t2_ = (v_ for _, v_ in sorted(RAIN_CUTS.items()))
+                if rn_ > a_:
+                    if rn_ < b_:
+                        cut_ = tuple(x * (rn_ - a_) / (b_ - a_) for x in t1_)
+                    else:
+                        f3_ = min((rn_ - b_) / (c3_ - b_), 1.0)
+                        cut_ = tuple(x + f3_ * (y - x) for x, y in zip(t1_, t2_))
+            else:
+                for lim_, c_ in sorted(RAIN_CUTS.items()):
+                    if rn_ >= lim_:
+                        cut_ = c_
             if cut_:
                 py_, ry_, td_ = (1 - RAIN_SCALE * c for c in cut_)
                 if RUNQB_MIN and pid in qraw and v.get("rush_att", 0.0) >= RUNQB_MIN:
@@ -5513,7 +5544,7 @@ def main():
         except ValueError:
             globals()[k] = (None if v == "None" else v if k in ("MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
                                                                 "INLINE_TEAM", "PRESEASON_FADE_WHO", "ROLE_PROMO_WHO", "EXLIST_REM_MODE", "GARBAGE", "TEAM_RATE_SRC",
-                                                                "ROUTE_VAC", "TD_TOTAL_SIDE")
+                                                                "ROUTE_VAC", "TD_TOTAL_SIDE", "WX_WIND_SRC", "RAIN_SRC")
                             else tuple(float(x) if x.replace(".", "", 1).isdigit() else x
                                        for x in v.split(",") if x))
     prev_year = args.year - 1

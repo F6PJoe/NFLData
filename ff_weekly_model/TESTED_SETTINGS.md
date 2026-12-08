@@ -1861,3 +1861,34 @@ ALL 2024/2025/2026 (WR; TE):
   WR 20% only -.0006/+.0056/+.0004   TE 15% only -.0027/+.0025/+.0005   TE 20% only -.0015/+.0018/+.0008
 Same shape every time: 2024 better, 2025 clearly worse, 2026 even to worse. Receivers' TDs regress; the red-zone
 share (RZ_EXP) is the part that carries over.
+
+## 2026-12-08 LIVE REVIEWS (wks 11-13) + HOUR-BY-HOUR WEATHER
+Joe: "yes run the reviews. and dive into the weather as well. Checking the hour-by-hour and adjusting closer to game
+time is important." Baseline cur20 = current model with wk13 stats.
+WRPULL side version, live wks 11-13 (frozen finals): differs on 10 player-weeks, closer on 5, current on 5; RMSE
+wk11 .00, wk12 -.01, wk13 -.01. Backtest was .000/+.003/.000. A tie that lost 2025 -> recommend dropping the side version.
+EXLIST live wks 11-13 (17 listed player-weeks, frozen finals vs final minus added_pts): pts RMSE 6.01 with the list,
+5.47 without; targets 2.83 vs 2.10; closer on 4 of 17. Backtest EXLIST off (noexl) vs cur20: -.0009/+.0008/+.0011;
+2026 week by week (list on minus off) wk7 -.011, wk8 -.010, wk9 -.032, wk10 +.005, wk11 +.018, wk12 +.014, wk13 +.003 --
+it helped the weeks it was designed on (7-9) and hurt every week since. Recommend off (Joe to decide).
+WEATHER OFF (nowx: WX_SCALE 0, RAIN_SCALE 0, WIND_PASS_PENALTY 0) vs cur20: -.0014/+.0068/+.0135 (QB 2026 +.045) --
+the weather rules earn their keep.
+Hourly archive for 1,005 outdoor games 2021-26 (scratch wx_hourly.csv); no-weather model, 2023-26, 1,204 team-games,
+actual / projected: dry + calm pts 1.016; wind mean 10-15 .955; kickoff 15+ .972; game mean 15+ .961; rain 2-6 mm .975
+(TDs .94); rain 6+ mm .830 (TDs .66, pass yds .88, 28 team-games). Calm-kickoff/windy-late and windy-kickoff/calm-late
+games: 2 each in 4 seasons -- too rare to measure. Game-wide wind (mean / max / 2nd half) correlates a bit better with
+the pass-yds shortfall than kickoff wind (-.10 vs -.08).
+Forecast vs recorded game wind (pbp weather line), wks 12-13, 16 games: avg miss 3.6 mph at T-48h, 3.5 T-24h, 3.2 T-6h,
+3.2 T-2h, 2.9 at our final run. TEN wk13: forecast 17 mph / 3.3 mm at the final, recorded "Rain, 12 mph"; archive
+(ERA5) 10 mph / 14.1 mm. CLE wk13: forecast 16 / 1.4 mm, recorded "Rain, 20 mph". Archive rain/wind != forecast.
+Test settings added (off): WX_WIND_SRC (wind_<src> column of weather_hist), RAIN_SRC, WX_SMOOTH (lo,hi), RAIN_SMOOTH
+(a,b,c); weather.py reads env WX_HIST_FILE for a test history. vs cur20, ALL 2024/2025/2026:
+  archive kickoff wind (control)  -.0015/+.0027/-.0003     archive mean  -.0014/+.0032/-.0015   max -.0018/+.0023/-.0007
+  archive 2nd half                -.0020/+.0031/-.0019     (the 2025 loss is the archive replacing recorded wind)
+  recorded kickoff x archive shape: mean -.0008/+.0019/-.0015  2nd half -.0003/+.0005/-.0025  max +.0005/+.0006/-.0016
+    2nd half week by week: 2024 driven by wk4 -.016; 2025 9 weeks worse, 5 better; 2026 wk2 -.014, wk8 -.007, wk11 -.005.
+    Stat lines: pass yds -.068/+.067/-.230, team pass att -.010/+.023/-.003. Promising but noisy -- NOT adopted; re-check.
+  rain over 4 hours               +.0004/-.0000/+.0002  fails
+  sliding wind 5-15  -.0000/-.0008/-.0010 but pass yds +.057/-.047/+.133, team pass att +.021/-.005/+.048 (points from
+    the wrong stat); 4-14 +.0013/+.0005/-.0011, 6-16 -.0012/+.0008/-.0008, 5-12 +.0009/+.0003/-.0007 -- no stable spot. fails
+  sliding rain 1-2-6 +.0004/-.0005/-.0002, 1-3-8 +.0001/+.0001/+.0001 -- neutral, fails

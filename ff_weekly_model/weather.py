@@ -162,7 +162,7 @@ def forecast(year, week, quiet=False):
 def load(year, week=None):
     """{(home_team, week): row} from the week's forecast file (live) and the history file (backtests)."""
     out = {}
-    hp = os.path.join(DATA, "weather_hist.csv")
+    hp = os.environ.get("WX_HIST_FILE") or os.path.join(DATA, "weather_hist.csv")   # env: a test history file
     if os.path.exists(hp):
         for r in csv.DictReader(open(hp, encoding="utf-8")):
             if r["season"] == str(year):
