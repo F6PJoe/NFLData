@@ -262,8 +262,10 @@ WX_RB_REC_EXEMPT = None
 # (1 + b . x), x = (margin/10, (margin/10)^2, (total-44)/10, ((total-44)/10)^2) from the Vegas line; big dogs' attempts
 # and yards run low (.92), favorites' yards high (1.04-1.05). QB_SCRIPT_ATT / _YDS = b for pass att (and cmp) / pass yds;
 # QB_SCRIPT_REC: the team's targets / catches / receiving yds move the same way (stat lines stay consistent). None = off.
-QB_SCRIPT_ATT = None
-QB_SCRIPT_YDS = None
+# ADOPTED 2026-12-08 QB att + yds (Joe: "yes turn it on"): vs cur22 ALL -.0003/-.0001/-.0018, QB -.0028/+.0003/-.0028;
+# pass att -.077/-.076/-.149, pass yds -.139/-.174/-.271. Receivers follow via PASS_RECON_W. _REC (scale them directly) FAILS.
+QB_SCRIPT_ATT = (0.0164, -0.0431, -0.0555, -0.0247)
+QB_SCRIPT_YDS = (0.0597, -0.0094, -0.0381, 0.0286)
 QB_SCRIPT_REC = None
 RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with

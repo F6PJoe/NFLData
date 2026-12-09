@@ -1975,3 +1975,5 @@ QB yds minus team rec yds stays -0.5 avg, ~2 yds typical, as before). vs cur22 (
   + receivers' targets/catches/yds scaled directly (qsr)  +.0015/+.0028/-.0004 (WR +.0065/+.0041/+.0074) FAILS
   yds only + receivers (qsry)  -.0005/+.0016/-.0024 FAILS (2025)
 qs week by week: 2024 mixed +-.005 (wk13 +.008); 2025 mixed; 2026 wk2 -.010, wk9 -.007, wk11 -.005, wk13 -.005, wk12 +.009.
+
+2026-12-08 ADOPTED (Joe: "yes turn it on"): QB_SCRIPT_ATT / QB_SCRIPT_YDS at the pooled b above; QB_SCRIPT_REC off.
