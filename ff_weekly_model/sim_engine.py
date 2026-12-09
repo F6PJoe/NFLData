@@ -366,6 +366,11 @@ def p_over(x, line):
     return float(np.mean(x >= line))
 
 
+def pct(x):
+    """a chance as '8.8%' -- Excel opens it as a percentage (2026-12-09: 0.088 read as a plain number)."""
+    return f"{100 * x:.0f}%" if x >= 0.095 else f"{100 * x:.1f}%"
+
+
 def write_week(year, week, proj_path, out_dir, seed=11):
     """players: floor / median / ceiling / boom chances + stat-line ranges; stacks: QB + each pass catcher, and the
     bring-back (QB + the other team's top pass catcher)."""
@@ -390,9 +395,9 @@ def write_week(year, week, proj_path, out_dir, seed=11):
             rng_ = lambda s: [round(q(x[s], .2)), round(q(x[s], .8))] if num(r[s]) > 0.3 and q(x[s], .8) >= 1 else ["", ""]
             w.writerow([r["player"], r["pos"], r["team"], round(num(r["proj"]), 1), round(q(pts, .2), 1),
                         round(q(pts, .5), 1), round(q(pts, .8), 1), round(q(pts, .9), 1),
-                        round(p_over(pts, 15), 2), round(p_over(pts, 20), 2), round(p_over(pts, 25), 2),
-                        round(p_over(pts, 30), 2), *rng_("tgt"), *rng_("recyd"), *rng_("rushyd"), *rng_("pyds"),
-                        round(float(np.mean((x["rectd"] + x["rushtd"]) >= 0.5)), 2) if r["pos"] != "QB" else ""])   # counts are
+                        pct(p_over(pts, 15)), pct(p_over(pts, 20)), pct(p_over(pts, 25)),
+                        pct(p_over(pts, 30)), *rng_("tgt"), *rng_("recyd"), *rng_("rushyd"), *rng_("pyds"),
+                        pct(float(np.mean((x["rectd"] + x["rushtd"]) >= 0.5))) if r["pos"] != "QB" else ""])   # counts are
                         # mean-matched (a 1-TD game can read .98), so "scored" = .5+
     # stacks
     teams = collections.defaultdict(list)
@@ -409,8 +414,11 @@ def write_week(year, week, proj_path, out_dir, seed=11):
     sfile = os.path.join(out_dir, f"sim_stacks_{year}_wk{week:02d}.csv")
     with open(sfile, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["qb", "team", "with", "with_pos", "kind", "qb_proj", "with_proj", "link", "both_boom",
-                    "both_boom_if_unlinked", "stack_median", "stack_ceiling_p80", "stack_p90"])
+        # correlation: how their scores move together (0 unrelated, 1 always together); both_big_game: chance both
+        # beat their own ceiling (80th percentile) the same week -- 4% if they were unrelated (Joe 2026-12-09: the
+        # always-4% column dropped, "link" renamed)
+        w.writerow(["qb", "team", "with", "with_pos", "kind", "qb_proj", "with_proj", "correlation", "both_big_game",
+                    "stack_median", "stack_ceiling_p80", "stack_p90"])
         for tm, pids in teams.items():
             qbs = sorted([p for p in pids if by_pid[p]["pos"] == "QB"], key=lambda p: -num(by_pid[p]["proj"]))
             if not qbs or num(by_pid[qbs[0]]["proj"]) < 8:
@@ -430,7 +438,7 @@ def write_week(year, week, proj_path, out_dir, seed=11):
                 st = a_ + b_
                 w.writerow([by_pid[qb]["player"], tm, by_pid[p]["player"], by_pid[p]["pos"], kind,
                             round(num(by_pid[qb]["proj"]), 1), round(num(by_pid[p]["proj"]), 1),
-                            round(float(np.corrcoef(a_, b_)[0, 1]), 2), round(both, 3), 0.04,
+                            round(float(np.corrcoef(a_, b_)[0, 1]), 2), pct(both),
                             round(float(np.median(st)), 1), round(float(np.quantile(st, .8)), 1),
                             round(float(np.quantile(st, .9)), 1)])
     print(f"  wrote {pfile}")
