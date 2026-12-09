@@ -103,3 +103,27 @@ judged leave-one-season-out (fit on three seasons, score the fourth), players pr
 - Limits: a range cannot fix a wrong average (Allen 2026: ~22 projected, ~20 actual, below his floor 5 of 11
   weeks) -- that is step 2's job (game flow / script means).
 Output: sim_out/floors_ceilings_<yr>_wk<NN>.csv (not synced, not read by any run).
+
+## Step 2 results (2026-12-08) -- sim_game.py, game flow: does a simulated AVERAGE beat the model?
+
+For every game, 4,000 final scores drawn around the Vegas line (team margin sd 13.6, total sd 12.8, corr .02 -- fit
+from games.csv), shared by both teams. Each player's stats respond to each simulated game by role (QB, lead RB 12+
+car, other RB, top WR 6.5+ tgt, other WR, TE) and stat, through curves fitted on the backtest: actual = projection x
+(1 + b . x), x = game flow (margin / total vs the line, and their squares -- blowouts) + the expected game (spread,
+total, squares). Simulated stat line = average over the draws; points rebuilt from it. Leave-one-season-out 2023-26.
+What the data shows first (actual / projected by role): the model already prices the expected game -- points by
+spread bucket .97-1.05 for every role. The flow is real but symmetric: lead-RB rush TDs .37 of projection in blowout
+losses, 1.64 in blowout wins; top-WR targets up a little when trailing, down in blowouts either way.
+Points RMSE change vs the model (positive = worse), 2023 / 2024 / 2025 / 2026:
+  flow + expected game   +.0128 / +.0122 / +.0021 / +.0056
+  flow only              +.0059 / +.0092 / -.0005 / +.0014
+  expected game only     +.0070 / +.0013 / +.0049 / +.0007
+  -> the simulated averages do NOT beat the model's. Averaging over every way the game can go does not move a
+     player's mean enough to help once the model has priced the line; the extra fitted terms only add noise.
+One consistent signal: QB PASSING by the expected game. Expected-game terms on QB pass att / yds only: pass yds RMSE
+-.238 / -.260 / -.199 / -.618 and pass att better every season, but QB points +.012 / -.004 / +.011 / -.002 (ALL
++.0018 / -.0005 / +.0016 / -.0003) -- a stat-line gain at a points tie. Candidate for the MAIN model (QB passing volume
+by spread / total), to test there under the usual standard -- not a reason to replace the means.
+What the simulator is for, then: (1) the calibrated ranges of step 1 (floors / ceilings / boom chances -- the range is
+a function of the projection); (2) LINKED outcomes -- the shared game draws make a QB's big day and his WR's big day
+happen together (stacks, "both boom" chances, DFS lineups), which separate projections cannot show.
