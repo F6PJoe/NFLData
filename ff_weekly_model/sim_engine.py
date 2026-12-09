@@ -42,9 +42,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 PRM = json.load(open(os.path.join(HERE, "sim_params.json")))
 N = int(os.environ.get("SIM_N", "4000"))
-SIG_GAME = float(os.environ.get("SIM_SIG_GAME", "0.10"))   # shared scoring shock (shootout / slugfest), log scale
+SIG_GAME = float(os.environ.get("SIM_SIG_GAME", "0.05"))   # shared scoring shock (shootout / slugfest), log scale
 SIG_TEAM = float(os.environ.get("SIM_SIG_TEAM", "0.0"))   # each offense's own day
-DRIVE_SD = float(os.environ.get("SIM_DRIVE_SD", "1.6"))   # game drive count sd = team drive sd x this
+DRIVE_SD = float(os.environ.get("SIM_DRIVE_SD", "1.0"))   # game drive count sd = team drive sd x this
+PR_GAME = float(os.environ.get("SIM_PR_GAME", "0.03"))   # shared pass-rate shock (both teams throw more that day)
+PR_TEAM = float(os.environ.get("SIM_PR_TEAM", "0.05"))   # each team's own game plan (pass-heavy vs run-heavy)
+EFF_GAME = float(os.environ.get("SIM_EFF_GAME", "0.18"))  # shared yards-per-catch swing (both defenses that day)
+EXIT = {p: float(os.environ.get(f"SIM_EXIT_{p}", d)) for p, d in (("RB", "0.05"), ("WR", "0.03"), ("TE", "0.03"))}   # chance he leaves early
 SACK_FRAC = 0.066           # dropbacks that are sacks (2026 league), so attempts = dropbacks x (1 - SACK_FRAC)
 MAXD = 16                   # drive slots per team
 STATS = ("tgt", "rec", "recyd", "rectd", "car", "rushyd", "rushtd", "patt", "pyds", "ptd", "int")
@@ -107,6 +111,8 @@ def sim_drives(teams, implied, rng, base_rate, play_scale, td_p):
     nd = {0: (tot + (first == 0)) // 2, 1: (tot + (first == 1)) // 2}
     margin = np.zeros(N)                                    # team 0's lead
     zg = rng.standard_normal(N)
+    zpg = rng.standard_normal(N) * PR_GAME
+    prs = {i: zpg + rng.standard_normal(N) * PR_TEAM for i in (0, 1)}
     tdx = {i: td_p[i] * np.exp(SIG_GAME * zg + SIG_TEAM * rng.standard_normal(N) - (SIG_GAME ** 2 + SIG_TEAM ** 2) / 2)
            for i in (0, 1)}
     pts_tot = {0: np.zeros(N), 1: np.zeros(N)}
@@ -129,7 +135,7 @@ def sim_drives(teams, implied, rng, base_rate, play_scale, td_p):
             plays = np.floor(plays * play_scale[i] + rng.random(N)) * live     # scaled, rounded at random (no extra noise)
             half2 = k >= nd[i] / 2
             lead = margin if i == 0 else -margin
-            rate = np.clip(base_rate[i] + script_shift(lead, half2), 0.15, 0.9)
+            rate = np.clip(base_rate[i] + prs[i] + script_shift(lead, half2), 0.15, 0.9)
             db = rng.binomial(plays.astype(int), rate)
             out[i]["dropbacks"] += db
             out[i]["runs"] += plays - db
@@ -172,6 +178,32 @@ def share_draw(rng, shares, alphas):
     return g / np.maximum(g.sum(axis=1, keepdims=True), 1e-12)
 
 
+def apply_exits(rng, dr, poss):
+    """in-game exits: with chance EXIT[pos] a player leaves early (plays a random 5-70% of the game); the share he
+    loses goes to his same-position teammates who stayed (anyone left, if none) in proportion to their shares."""
+    p = np.array([EXIT.get(x, 0.0) for x in poss])
+    if not p.any():
+        return dr
+    out = dr.copy()
+    ex = rng.random(dr.shape) < p[None, :]
+    lost = out * ex * (1 - rng.uniform(0.05, 0.7, dr.shape))
+    out -= lost
+    poss = np.array(poss)
+    for pos in set(poss):
+        same = poss == pos
+        rcv = same[None, :] & ~ex
+        give = lost[:, same].sum(axis=1)
+        w = out * rcv
+        tot = w.sum(axis=1)
+        ok = tot > 0
+        out[ok] += w[ok] * (give[ok] / tot[ok])[:, None]
+        rest = ~ok & (give > 0)                          # nobody of his position left: spread over everyone
+        if rest.any():
+            w2 = out[rest] * (~ex[rest])
+            out[rest] += w2 * (give[rest] / np.maximum(w2.sum(axis=1), 1e-12))[:, None]
+    return out / np.maximum(out.sum(axis=1, keepdims=True), 1e-12)
+
+
 def yards(rng, counts, avg, sampler):
     """sum of per-play yards for count plays each (array N)."""
     kmax = int(counts.max()) if counts.size else 0
@@ -188,6 +220,7 @@ def sim_game(players_by_team, implied, rng):
     teams = {i: team_inputs(players_by_team[i]) for i in (0, 1)}
     base, scale, tdp = calibrate(teams, implied, rng)
     o = sim_drives(teams, implied, rng, base, scale, tdp)
+    geff = np.exp(EFF_GAME * rng.standard_normal(N) - EFF_GAME ** 2 / 2)   # one draw per game, both teams
     res = {"_game": {"margin": o[0]["pts"] - o[1]["pts"], "total": o[0]["pts"] + o[1]["pts"]}}
     for i in (0, 1):
         ps, t = players_by_team[i], teams[i]
@@ -198,7 +231,7 @@ def sim_game(players_by_team, implied, rng):
         if rec_ps:
             sh = [num(p["tgt"]) / t["tgt"] for p in rec_ps]
             al = [ALPHA_T.get(p["pos"], 50.0) for p in rec_ps]
-            dr = share_draw(rng, sh, al)
+            dr = apply_exits(rng, share_draw(rng, sh, al), [p["pos"] for p in rec_ps])
             tg = rng.multinomial(np.rint(tgt_tot).astype(int), dr)
         rec_yds_team = np.zeros(N)
         tdw = np.zeros((N, len(rec_ps)))
@@ -210,7 +243,7 @@ def sim_game(players_by_team, implied, rng):
             c = rng.binomial(n_t, 1 / (1 + np.exp(-lg)))
             ypc = num(p["recyd"]) / max(num(p["rec"]), 1e-6)
             e_ = EFF.get(p["pos"], 0.25)
-            yd = yards(rng, c, ypc, CATCH.get(p["pos"], CATCH["WR"])) * np.exp(e_ * rng.standard_normal(N) - e_ * e_ / 2)
+            yd = yards(rng, c, ypc, CATCH.get(p["pos"], CATCH["WR"])) * np.exp(e_ * rng.standard_normal(N) - e_ * e_ / 2) * geff
             r["tgt"], r["rec"], r["recyd"] = n_t.astype(float), c.astype(float), yd
             rec_yds_team += yd
             tdw[:, j] = n_t * (num(p["rectd"]) / max(num(p["tgt"]), 1e-6))
@@ -227,7 +260,7 @@ def sim_game(players_by_team, implied, rng):
         if run_ps:
             sh = [num(p["car"]) / t["car"] for p in run_ps]
             al = [ALPHA_C.get(p["pos"], 20.0) for p in run_ps]
-            dr = share_draw(rng, sh, al)
+            dr = apply_exits(rng, share_draw(rng, sh, al), [p["pos"] for p in run_ps])
             cg = rng.multinomial(np.rint(o[i]["runs"]).astype(int), dr)
             tdw = np.zeros((N, len(run_ps)))
             for j, p in enumerate(run_ps):

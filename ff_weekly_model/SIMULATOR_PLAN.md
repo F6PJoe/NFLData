@@ -155,3 +155,16 @@ ceiling / p90, chance of 15+ / 20+ / 25+ / 30+, stat-line ranges, TD chance) and
 pass catcher and the bring-back: link, chance both beat their own ceiling vs 4% unlinked, stack median / ceiling).
 Open items: QB-RB link too strong, RB1-RB2 not negative enough, game totals a bit wide, QB ranges slightly behind
 step 1; Joe's game-level knobs (own total / spread) not built yet.
+
+## Step 3 rough spots fixed (2026-12-09)
+
+Joe: "lets fix the rough spots first. not even sure I want to use the simulator". Added (sim_engine.py defaults):
+game-plan pass-rate swing per team (sd .05) and a shared one (.03); in-game exits (RB 5%, WR / TE 3% of games he
+plays 5-70%, his share goes to same-position teammates); a shared per-game yards-per-catch swing (.18, both defenses);
+shared scoring shock .05 and drive-count sd x1.0 (were .10 / x1.6). Full check 2024-26, players projected 5+:
+ranges .05/.09/.19/.30/.49/.69/.79/.90/.95, pinball 14.070 vs step 1 14.078 (was 14.074). Links real / before / now:
+QB-RB1 .07 / .16 / .12, RB1-RB2 -.10 / -.03 / -.10, QB-opp QB .16 / .13 / .12, QB-WR1 .38 / .41 / .41, QB-TE1 .30 /
+.33 / .33, WR1-WR2 .02 / .00 / -.02. Game totals sd 13.6 (was 14.5, real 12.8); margin 13.1 (real 13.6).
+Value check for Joe: averages = the model's; floors / ceilings / boom chances = as good as step 1's simple fit (no
+simulation needed); what only the simulator gives = linked outcomes (stacks, both-boom chances, bring-backs) and
+stat-line ranges / TD chance.
