@@ -253,13 +253,13 @@ def main():
     with open(a.out, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["player_id", "player", "pos", "team", "proj", "floor_p20", "p10", "median", "ceiling_p80", "p90",
-                    "p95", "chance_15plus", "chance_20plus", "chance_25plus", "td_share", "own_swing"])
+                    "p95", "chance_15plus", "chance_20plus", "chance_25plus"])
         for r in live:
             q = r["q"]
             w.writerow([r["player_id"], r["player"], r["pos"], r["team"], round(num(r["proj"]), 1),
                         round(q[0.2], 1), round(q[0.1], 1), round(q[0.5], 1), round(q[0.8], 1), round(q[0.9], 1),
-                        round(q[0.95], 1), round(p_above(q, 15), 2), round(p_above(q, 20), 2), round(p_above(q, 25), 2),
-                        round(r["td_frac"], 2), round(r["vol"], 2)])
+                        round(q[0.95], 1), round(p_above(q, 15), 2), round(p_above(q, 20), 2), round(p_above(q, 25), 2)])
+    # (TD share / own swing are not written: tested 2026-12-08, they do not change the ranges -- SIMULATOR_PLAN.md)
     json.dump(m, open(os.path.splitext(a.out)[0] + "_coef.json", "w"), indent=1)
     print(f"  wrote {len(live)} players -> {a.out}")
 
