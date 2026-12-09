@@ -378,18 +378,20 @@ def write_week(year, week, proj_path, out_dir, seed=11):
     with open(pfile, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["player", "pos", "team", "proj", "floor_p20", "median", "ceiling_p80", "p90", "chance_15plus",
-                    "chance_20plus", "chance_25plus", "chance_30plus", "targets_p20_p80", "rec_yds_p20_p80",
-                    "rush_yds_p20_p80", "pass_yds_p20_p80", "td_chance"])
+                    "chance_20plus", "chance_25plus", "chance_30plus", "targets_low", "targets_high", "rec_yds_low",
+                    "rec_yds_high", "rush_yds_low", "rush_yds_high", "pass_yds_low", "pass_yds_high", "td_chance"])
+        # low / high = 20th / 80th percentile, separate number columns (2026-12-09: "3-8" in one cell opened in
+        # Excel as a date, 8-Mar)
         order = sorted(res, key=lambda k: -num(by_pid[k]["proj"]))
         for pid in order:
             r, x = by_pid[pid], res[pid]
             pts = x["pts"] + (num(r["proj"]) - x["pts"].mean())      # centred on the projection
             q = lambda a, t: float(np.quantile(a, t))
-            rng_ = lambda s: f"{q(x[s], .2):.0f}-{q(x[s], .8):.0f}" if num(r[s]) > 0.3 and q(x[s], .8) >= 1 else ""
+            rng_ = lambda s: [round(q(x[s], .2)), round(q(x[s], .8))] if num(r[s]) > 0.3 and q(x[s], .8) >= 1 else ["", ""]
             w.writerow([r["player"], r["pos"], r["team"], round(num(r["proj"]), 1), round(q(pts, .2), 1),
                         round(q(pts, .5), 1), round(q(pts, .8), 1), round(q(pts, .9), 1),
                         round(p_over(pts, 15), 2), round(p_over(pts, 20), 2), round(p_over(pts, 25), 2),
-                        round(p_over(pts, 30), 2), rng_("tgt"), rng_("recyd"), rng_("rushyd"), rng_("pyds"),
+                        round(p_over(pts, 30), 2), *rng_("tgt"), *rng_("recyd"), *rng_("rushyd"), *rng_("pyds"),
                         round(float(np.mean((x["rectd"] + x["rushtd"]) >= 0.5)), 2) if r["pos"] != "QB" else ""])   # counts are
                         # mean-matched (a 1-TD game can read .98), so "scored" = .5+
     # stacks
