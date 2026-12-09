@@ -82,3 +82,24 @@ copy the model's logic. Output beside the live projections like the test version
 - Stat lines must be real -- publishable full stat lines, not just points.
 - Show week-by-week breakdowns in every test; log every test in TESTED_SETTINGS.md.
 - Nothing goes live without Joe's OK; never hand-push the private mirror; keys stay in .env.
+
+## Step 1 results (2026-12-08) -- simulate.py, floors / ceilings around the projection
+
+Fit on the model's walk-forward backtest 2023-26 (20,639 player-weeks, current model incl. the 12-08 weather rules),
+judged leave-one-season-out (fit on three seasons, score the fourth), players projected 5+.
+- Calibration, all seasons: share of weeks below the 5/10/20/30/50/70/80/90/95th percentiles = .05/.10/.20/.30/.50/
+  .69/.80/.90/.95 -- every position within a point or two.
+- 2026 week by week (fit on 2023-25 only): below floor (p20) .16-.25 a week, .20 overall; above ceiling (p80)
+  .15-.25, .21 overall; above p90 .09 (about 160 players a week, so +/-4 points is noise).
+- Spread shape: percentile = a + b x proj + c x sqrt(proj), per position (SIM_FEATS=curve). The bend matters: pinball
+  loss 14.073 (straight line) -> 14.023, better in every season (2023 -.060, 2024 -.057, 2025 -.028, 2026 -.058); the
+  straight line left the stars' floors too low (WRs projected 13+ fell below the floor 13% of weeks; curved 17%).
+- Player traits add NOTHING once the projection is known (tested out-of-sample): TD share of the projection, yards
+  per target, the player's own past swing, projected targets. With the projection alone, WRs 8+ land above the
+  ceiling .20 (big-play) vs .22 (possession), .17 (TD-heavy) vs .21; below the floor .17 everywhere. So the range is
+  a function of the projection: a Jefferson and a possession WR at the same projection have the same ceiling.
+- Boom chances (P(15+), P(20+), P(25+)) match how often they come true within ~1-3 points (e.g. predicted 15-30% for
+  20+ -> hit 20.6%); the very top (60-80% for 20+, 52 cases) runs high (hit 48%).
+- Limits: a range cannot fix a wrong average (Allen 2026: ~22 projected, ~20 actual, below his floor 5 of 11
+  weeks) -- that is step 2's job (game flow / script means).
+Output: sim_out/floors_ceilings_<yr>_wk<NN>.csv (not synced, not read by any run).
