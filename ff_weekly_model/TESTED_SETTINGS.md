@@ -1941,3 +1941,23 @@ wk13 +.015. Team-tab weather line shows forecast rain "counted as" x .6 and the 
 WR-pull vs exception list (Joe: "is it possible the wr season pull and exception list were conflicting"): they overlap
 -- in the wrpull version the list adds a bit less (Golden wk12 +1.25 -> +1.14 targets; Burden off wk12); the published
 model never ran the pull.
+
+## 2026-12-08 RB IN RAIN + MARKET-GAP TRACES
+RBs in 2mm+ measured rain (125 player-games): carries 7.8 old / 8.3 new / 8.6 actual, rush yds 33.3 / 35.6 / 34.8 (ypc
+4.31 proj vs 4.05). Rain rush-yds cut .05 / .06 (rbr5) vs cur21 -.0004/-.0001/-.0007 (RB -.0011/-.0006/-.0020) ADOPTED;
+.04/.04 -.0003/-.0001/-.0005; RB receiving yds spared from wind cuts (WX_RB_REC_EXEMPT) .0000/-.0001/+.0002 -- off.
+Week 13 in the weather games (players 7+ pts): published 296.9, new rule on actual weather 307.2, actual 312.2.
+WR target trim: off +.0023/+.0046/+.0108 (WR 2026 +.023); keep .8 +.0006/+.0016/+.0033; own level from this season only
+(TRIM_OWN_PRIOR_W 0) +.0046/+.0037/+.0053; .5 +.0020/+.0007/+.0003 -- the trim stays. It was not what held Nabers down
+(never trimmed in the backtest: 7.8 proj vs 9.6 actual, driven by 20 / 15-target wks 5-6; wks 7-13 he averaged 8.0).
+Market-gap scoreboard (live finals vs consensus, consensus 5+ pts): wks 3-6 vs 7-13 -- WR targets LOWER 19-25 then 27-27
+(even); WR targets HIGHER 7-13 then 1-12; TE targets HIGHER 1-5 then 1-8; TE rec TD HIGHER 3-6 then 7-26 (LaPorta x7);
+RB rush TD HIGHER 11-13 then 3-27 (secondary backs: Ekeler, Marks, A. Jones, White, Singletary, Montgomery, Hall);
+carries LOWER 7-11 then 15-23. Traces: team pass att matches consensus for NYG/GB/ATL/MIA/MIN/HOU -- WR gaps are share,
+not QB volume (actual QB yds ran above BOTH for NYG 251 vs 211/213 and GB 285 vs 262/263). Shares of att ours / cons /
+actual: Nabers .24/.30/.28, Golden .22/.25/.27, London .26/.29/.30, Watson .20/.22/.20, Waddle .20/.21/.17, Jefferson
+.29/.30/.31, Collins .23/.23/.21 (Collins pts ours 11.7 / cons 13.0 / actual 12.1 -- not a miss). RB carry shares: Gibbs
+.87/.81/.81 (we're high), Gordon .66/.65/.79, Chase Brown role fell .80 -> .25 (both slow), Skattebo: NYG team RB carries
+20.9/24.3/23.8. Backtest calibration by tier is flat over 2024-26 (TE rec TD .2-.3 tier: .25/.22, .24/.31, .24/.11; RB
+6-10 carries rush TD .22/.21, .27/.29, .25/.25) -- the "higher than market" misses are selection (our big departures from
+the market are mostly noise), not a fixed bias.

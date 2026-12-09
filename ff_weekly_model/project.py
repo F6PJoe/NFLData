@@ -221,7 +221,11 @@ WX_CUTS = {"wind15": 0.085, "wind10": 0.06, "cold": 0.015}
 #   2-6 mm (92): yds/pass .96, yds/carry .96, TDs .92   6+ mm (34): yds/pass .84-.90, yds/carry .91-1.05, TDs .74-.76
 # RAIN_SCALE x these cuts: passing + receiving yards, rushing yards, and every TD (pass / rec / rush). None = off.
 RAIN_SCALE = 1.0   # 2026-12-08: face value, on MEASURED rain (was .5 on the archive's, ADOPTED 2026-11-26)
-RAIN_CUTS = {2.0: (0.08, 0.01, 0.18), 6.0: (0.15, 0.02, 0.30)}    # rain mm -> (pass yds, rush yds, TDs)
+RAIN_CUTS = {2.0: (0.08, 0.05, 0.18), 6.0: (0.15, 0.06, 0.30)}    # rain mm -> (pass yds, rush yds, TDs)
+# rush yds .01/.02 -> .05/.06 ADOPTED 2026-12-08 (Joe: "if RB gets worse, shouldn't we adjust how much the weather is
+# affecting that position"): RBs in 2mm+ rain got more carries (8.3 proj, 8.6 act) but lost ~6% a carry (4.05 vs 4.31
+# proj). vs cur21 ALL -.0004/-.0001/-.0007, RB -.0011/-.0006/-.0020, rush yds -.007/-.009/-.007. (.04/.04 smaller gain;
+# sparing RB receiving yds from the wind cut: even, not adopted.)
 # ADOPTED 2026-12-08 (Joe: "I want whatever is going to improve things. We clearly got the weather wrong last week")
 # with RAIN_RATE (2, .03), the history's rain now MEASURED at the nearest airport (weather.py ASOS): vs the old rule on
 # archive rain ALL -.0067/+.0001/-.0108; pass yds -.220/-.028/-.350, pass att -.002/-.018/-.030, team carries
@@ -251,6 +255,9 @@ RAIN_SMOOTH = None
 WIND20_YDS = 0.15     # ADOPTED 2026-12-08 with WIND20_RATE .05 (Joe: "adopt the two new rules"): ALL .0000/-.0018/.0000
 WIND20_RATE = 0.05    # (only 2025 had 20+ mph games), WR 2025 -.004, pass yds -.097, pass att -.022
 RAIN_RATE = (2.0, 0.03)   # ADOPTED 2026-12-08 with the measured-rain cuts above
+# WX_RB_REC_EXEMPT (test, 2026-12-08, Joe: "if RB gets worse, shouldn't we adjust how much the weather is affecting
+# that position"): wind cuts skip RB receiving yards (20+ mph: RBs projected 6.8 rec yds, caught 10.8 -- check-downs).
+WX_RB_REC_EXEMPT = None
 RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
@@ -5292,7 +5299,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             if cut:
                 f_ = 1 - WX_SCALE * cut
                 for k in ("rec_yds", "pass_yds"):
-                    if k in v:
+                    if k in v and not (k == "rec_yds" and WX_RB_REC_EXEMPT and pos.get(pid) == "RB"):
                         v[k] *= f_
     if RUNQB_MIN and RUNQB_BOOST:
         for pid, v in out.items():
