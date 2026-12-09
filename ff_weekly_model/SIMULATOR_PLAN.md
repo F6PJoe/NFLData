@@ -127,3 +127,31 @@ by spread / total), to test there under the usual standard -- not a reason to re
 What the simulator is for, then: (1) the calibrated ranges of step 1 (floors / ceilings / boom chances -- the range is
 a function of the projection); (2) LINKED outcomes -- the shared game draws make a QB's big day and his WR's big day
 happen together (stacks, "both boom" chances, DFS lineups), which separate projections cannot show.
+
+## Step 3 results (2026-12-08) -- the drive-by-drive engine (option 2: plays the game out from the model's inputs)
+
+Joe: "shouldn't a simulator be able to run without projections?" -> "yes use option 2 and build step 3". Files:
+sim_fit.py (fits the pieces from 2021-25 play-by-play -> sim_params.json), sim_engine.py (the engine + weekly output),
+sim_check.py (backtest check). Nothing live reads any of them.
+Engine: per game 10,000 simulations, both teams in the same game. Drives (10.4 a team; shared pace), each ending TD /
+FG / other at the team's TD rate; plays per drive drawn from real drives of that ending; pass / run by the simulated
+score (2nd half: trailing 7-14 +11 pts of pass rate, leading 21+ -23 pts); targets / carries shared out around the
+model's shares with game-to-game role swings fitted around the MODEL's shares (targets: WR 104, RB 102, TE 173;
+carries RB 11, QB 52 -- the first fit, around season shares, was far too loose); each game's catch rate and yards
+per catch / carry swing (efficiency); per-catch / per-carry yards from the real distribution (long plays); TDs by
+drive, scorer by that game's role x TD rate; QB passing from his receivers' yards that game. Inputs = every player's
+model stat line after Joe's calls; calibrated so the averages land on the model's (raw engine within a few % of the
+model -- Jefferson tgt 8.8 vs 9.0, TD .45 vs .48, yds 71 vs 72 -- then matched exactly). Shared scoring shock .10,
+no separate team shock, drive-count sd x1.6 (chosen for the QB-opposing QB link without blowing up game totals).
+Bug found + fixed: a plain Dirichlet with mixed concentrations moved average shares (QB carry share 15% -> 45%).
+Backtest 2024-26 (players projected 5+): share of weeks below the 5/10/20/30/50/70/80/90/95th percentile =
+.05/.10/.20/.30/.49/.69/.79/.89/.95; pinball 14.074 vs step 1's fitted ranges 14.078 (RB / WR / TE better, QB a bit
+worse: 16.558 vs 16.472); every season even (2024 14.238 / 14.243, 2025 14.140 / 14.148, 2026 13.740 / 13.738); 2026
+week by week below floor .17-.24, above ceiling .15-.24. Game realism: margin sd 13.2 (real 13.6), total sd 14.5
+(real 12.8). Links (real vs simulated): QB-WR1 .38 / .41, QB-TE1 .30 / .33, QB-RB1 .07 / .16 (too linked), WR1-WR2
+.02 / .00, RB1-RB2 -.10 / -.03 (not traded off enough), QB-opp QB .16 / .13, WR1-opp WR1 .08 / .06.
+Weekly output: python sim_engine.py --year <yr> --week <N> -> sim_out/sim_players_<yr>_wk<NN>.csv (floor / median /
+ceiling / p90, chance of 15+ / 20+ / 25+ / 30+, stat-line ranges, TD chance) and sim_stacks_<yr>_wk<NN>.csv (QB + each
+pass catcher and the bring-back: link, chance both beat their own ceiling vs 4% unlinked, stack median / ceiling).
+Open items: QB-RB link too strong, RB1-RB2 not negative enough, game totals a bit wide, QB ranges slightly behind
+step 1; Joe's game-level knobs (own total / spread) not built yet.
