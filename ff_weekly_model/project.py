@@ -258,6 +258,13 @@ RAIN_RATE = (2.0, 0.03)   # ADOPTED 2026-12-08 with the measured-rain cuts above
 # WX_RB_REC_EXEMPT (test, 2026-12-08, Joe: "if RB gets worse, shouldn't we adjust how much the weather is affecting
 # that position"): wind cuts skip RB receiving yards (20+ mph: RBs projected 6.8 rec yds, caught 10.8 -- check-downs).
 WX_RB_REC_EXEMPT = None
+# QB PASSING BY THE EXPECTED GAME (test, 2026-12-08, from the simulator session at Joe's request): actual = projection x
+# (1 + b . x), x = (margin/10, (margin/10)^2, (total-44)/10, ((total-44)/10)^2) from the Vegas line; big dogs' attempts
+# and yards run low (.92), favorites' yards high (1.04-1.05). QB_SCRIPT_ATT / _YDS = b for pass att (and cmp) / pass yds;
+# QB_SCRIPT_REC: the team's targets / catches / receiving yds move the same way (stat lines stay consistent). None = off.
+QB_SCRIPT_ATT = None
+QB_SCRIPT_YDS = None
+QB_SCRIPT_REC = None
 RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
@@ -5360,6 +5367,32 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 for k in ("pass_td", "rec_td", "rush_td"):
                     if k in v:
                         v[k] *= td_
+    if QB_SCRIPT_ATT or QB_SCRIPT_YDS:            # passing by the EXPECTED game (test, 2026-12-08)
+        ca_ = tuple(float(x) for x in QB_SCRIPT_ATT) if QB_SCRIPT_ATT else None
+        cy_ = tuple(float(x) for x in QB_SCRIPT_YDS) if QB_SCRIPT_YDS else None
+        for pid, v in out.items():
+            tm_ = (raw.get(pid) or (qraw.get(pid) if qb_patt is not None else None) or (None,))[0]
+            g_ = games.get((tm_, week)) if tm_ else None
+            if not g_ or g_.get("margin") is None:
+                continue
+            o_ = games.get((g_.get("opp"), week))
+            m_ = g_["margin"] / 10
+            t_ = ((g_["implied"] + (o_["implied"] if o_ else g_["implied"])) - 44) / 10
+            x_ = (m_, m_ * m_, t_, t_ * t_)
+            fa = 1 + sum(a * b for a, b in zip(ca_, x_)) if ca_ else 1.0
+            fy = 1 + sum(a * b for a, b in zip(cy_, x_)) if cy_ else 1.0
+            if pos.get(pid) == "QB":
+                for k in ("pass_att", "pass_cmp"):
+                    if k in v:
+                        v[k] *= fa
+                if "pass_yds" in v:
+                    v["pass_yds"] *= fy
+            elif QB_SCRIPT_REC:
+                for k in ("targets", "rec"):
+                    if k in v:
+                        v[k] *= fa
+                if "rec_yds" in v:
+                    v["rec_yds"] *= fy
     if PASS_RECON_W is not None and qb_patt is not None:
         team_of_out = {pid: raw[pid][0] for pid in raw if pid in out}
         team_of_out.update({pid: qraw[pid][0] for pid in qraw if pid in out})

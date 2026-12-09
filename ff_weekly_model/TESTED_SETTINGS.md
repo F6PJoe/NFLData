@@ -1961,3 +1961,17 @@ actual: Nabers .24/.30/.28, Golden .22/.25/.27, London .26/.29/.30, Watson .20/.
 20.9/24.3/23.8. Backtest calibration by tier is flat over 2024-26 (TE rec TD .2-.3 tier: .25/.22, .24/.31, .24/.11; RB
 6-10 carries rush TD .22/.21, .27/.29, .25/.25) -- the "higher than market" misses are selection (our big departures from
 the market are mostly noise), not a fixed bias.
+
+## 2026-12-08 QB PASSING BY THE EXPECTED GAME (QB_SCRIPT_ATT / _YDS / _REC) -- from the simulator session (Joe's request)
+Simulator step 2 (sim_game.py): QB pass att / yds mispriced by the Vegas spread / total -- big dogs .92 of projected
+yds and att, favorites' yds 1.04-1.05. Re-fit on cur21 dumps 2024-26, actual = proj x (1 + b . x), x = (margin/10,
+its square, (total-44)/10, its square): att b (.0164, -.0431, -.0555, -.0247), yds b (.0597, -.0094, -.0381, .0286);
+leave-one-season-out QB pass att RMSE 8.89->8.79 / 8.39->8.31 / 9.20->9.02, pass yds 76.15->75.83 / 71.64->71.63 /
+73.17->72.56. Applied before PASS_RECON_W (so the team's receivers follow through the existing reconciliation;
+QB yds minus team rec yds stays -0.5 avg, ~2 yds typical, as before). vs cur22 (all 12-08 adoptions), ALL 2024/25/26:
+  QB att + yds (qs)            -.0003/-.0001/-.0018 (QB -.0028/+.0003/-.0028, RB -.0007/-.0006/-.0016, WR +.0005/+.0001/
+                               -.0010, TE +.0005/-.0001/-.0034); pass att -.077/-.076/-.149, pass yds -.139/-.174/-.271,
+                               rec yds -.003/-.008/-.009, team pass att +.034/-.029/+.004. PASSES (pooled b, in-sample).
+  + receivers' targets/catches/yds scaled directly (qsr)  +.0015/+.0028/-.0004 (WR +.0065/+.0041/+.0074) FAILS
+  yds only + receivers (qsry)  -.0005/+.0016/-.0024 FAILS (2025)
+qs week by week: 2024 mixed +-.005 (wk13 +.008); 2025 mixed; 2026 wk2 -.010, wk9 -.007, wk11 -.005, wk13 -.005, wk12 +.009.
