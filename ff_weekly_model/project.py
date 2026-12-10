@@ -6617,7 +6617,16 @@ def main():
         # RB / WR yards per carry from the sheet (2026-12-06, Joe on Jacobs back from the finger: "is there a
         # number that would get his projection up"). The "QB yds/carry" cell on a non-QB row sets his rushing
         # yards = projected carries x that number, applied last so nothing rescales it. Carries and TDs untouched.
+        # WR / TE (2026-12-10, Joe: "does the yards per work for WR too? I want it to be yards per reception"):
+        # the same cell is YARDS PER CATCH -- receiving yards = projected catches x that number. Catches, targets
+        # and TDs untouched.
         for pid_, y_ in _QB_YPC_CALL.items():
+            if pid_ in proj and pos.get(pid_) in ("WR", "TE") and proj[pid_].get("rec", 0.0) > 0:
+                old_ = proj[pid_].get("rec_yds", 0.0)
+                proj[pid_]["rec_yds"] = proj[pid_]["rec"] * y_
+                print(f"  YDS/CATCH: {name.get(pid_, pid_)} -- {y_:g} yds/catch (sheet): receiving yds "
+                      f"{old_:.1f} -> {proj[pid_]['rec_yds']:.1f}")
+                continue
             if pid_ in proj and pos.get(pid_) != "QB" and proj[pid_].get("rush_att", 0.0) > 0:
                 old_ = proj[pid_].get("rush_yds", 0.0)
                 proj[pid_]["rush_yds"] = proj[pid_]["rush_att"] * y_

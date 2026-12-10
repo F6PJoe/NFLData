@@ -678,8 +678,8 @@ HEADER_TIPS = {   # hover notes on the fill-in headers
             "a % like 80, '85 only', 'chance 50'. Full list: Key tab.",
     "QB carries": "QBs only. How many times he RUNS the ball -- e.g. 6. "
                   "Blank = the model's. Extra carries come out of his running backs.",
-    "QB yds/carry": "QBs only. His rushing YARDS PER CARRY -- e.g. 7. "
-                    "Blank = the model's. Does not change how often he runs.",
+    "QB yds/carry": "QB / RB: his rushing YARDS PER CARRY -- e.g. 7. WR / TE: his YARDS PER CATCH -- e.g. 13. "
+                    "Blank = the model's. Does not change how often he runs or catches, or his TDs.",
     "QB pass TDs": "QBs only. His PASSING TDs -- e.g. 1.5. Blank = the model's. The change goes to his "
                    "receivers (WR / TE / RB) by their projected receiving TDs; rushing TDs unchanged.",
     "QB passing %": "QBs only. His PASSING YARDS AND TDs as a % of the model's -- 115 = 15% more, 85 = 15% "
@@ -697,10 +697,10 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "How many times he RUNS the ball. Extra carries come out of his running backs (fewer go back to them). "
      "His rushing TDs follow his carries. His passing does not change. Blank = the model's number.",
      "6  =  six runs"),
-    ("QB yds/carry", "a number -- QB rows only",
-     "His rushing YARDS PER CARRY. Changes his rushing yards only -- not how often he runs (fill QB carries "
-     "for that) and not his TDs. Blank = the model's rate.",
-     "7  =  7 yards a run"),
+    ("QB yds/carry", "a number -- QB, RB, WR or TE rows",
+     "QB / RB: his rushing YARDS PER CARRY. WR / TE: his YARDS PER CATCH. Changes his yards only -- not how "
+     "often he runs or catches (fill QB carries / Call for that) and not his TDs. Blank = the model's rate.",
+     "7  =  7 yards a run (QB / RB);  13  =  13 yards a catch (WR / TE)"),
     ("QB pass TDs", "a number -- QB rows only",
      "His PASSING TDs. The difference goes to his receivers -- WRs, TEs and backs -- in proportion to the "
      "receiving TDs the model already projects for each (so his red-zone targets get the most). Rushing TDs "
@@ -1113,7 +1113,7 @@ def build(year, week, run_model=True):
                         if call and not read_review.parse_decision(call)[2]:
                             problems.append((tm, vals["Player"], f"call '{call}' not understood -- treated as PLAY"))
                         for name, x in (("QB carries", rush), ("QB yds/carry", ypc), ("QB pass TDs", ptd), ("QB passing %", ppct)):
-                            if x and g != "QB" and not (name == "QB yds/carry" and g in ("RB", "WR")):
+                            if x and g != "QB" and not (name == "QB yds/carry" and g in ("RB", "WR", "TE")):
                                 problems.append((tm, vals["Player"], f"{name} {x} on a {g} -- QBs only, ignored"))
                             elif x and read_review.rush_number(x) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' is not a number -- ignored"))
