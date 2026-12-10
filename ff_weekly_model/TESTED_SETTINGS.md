@@ -2050,3 +2050,20 @@ dropbacks = att / .934, scrambles in runs. An entered Pass rate skips wind / rai
 QB_SCRIPT_ATT, and the game-total plays change keeps his mix. Live only (backtests never read the sheet).
 Wk14 rerun: DET 60, MIN 58 in column L; Gibbs 25.0, Goff 23.8 (38.2 att). Model consensus column now drops
 placeholders like the published consensus (see ff_weekly_proj/build_consensus.py).
+
+### ADOPTED 2026-12-10: team TD split middle ground -- TEAM_TD_SPLIT_K 60, TEAM_TD_SPLIT_PREV .5, TEAM_TD_SPLIT_CAP .05
+The team's own pass/rush TD split this season + half of last season's, blended with the model's number (K 60
+TDs), and held within +/-5 points of it. Game-level pass-TD check 2021-26 (pbp, weeks before each game only):
+league-only worse than the model 5 of 6 seasons; own split alone (K 10-80) much worse 2022 / 2025; this version
+better 2021 / 23 / 24 / 26, slightly worse 2022 / 25; red-zone (inside-20) pass rate a tiny steady gain (not built).
+Full backtest vs c24 (current code): ALL -.0014 / +.0059 / -.0026 (sum +.0019), QB +.002 / +.029 / -.023,
+pass TD .000 / +.009 / -.003; weeks better/worse 7/9, 5/11, 7/5. 2025 a clear loss -- Joe adopted it anyway
+("I would be ok with the adoption"; injuries -- QBs, LA's two WRs -- reshaping offenses in 2026).
+tsB (cap .08) -.0011/+.0066/-.0034; tsC (K 40) -.0011/+.0069/-.0022.
+
+### BUILT 2026-12-10: Teams-tab "Pass TD %" (Joe: "yes build the pass TD% cell")
+The passing share of the team's offensive TDs, applied LAST (after the game-total TD change, blowout, QB pass-TD
+rate and the split rule); QBs keep their share of the rushing side. New read-only columns: Season pass TD % and
+Model pass TD %. Test wk14: HOU 75 -> Marks rush TD .60 -> .39 (13.1 -> 11.9), Collins .33 -> .38, Stroud 1.77 ->
+2.06 pass TD; ATL 50 -> Bijan .28 -> .46 (14.8 -> 15.7). Wk14 split (season / model): HOU 81/68, LV 80/67,
+GB 80/67, ATL 50/62, IND 32/52.

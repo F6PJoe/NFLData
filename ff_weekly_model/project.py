@@ -272,7 +272,14 @@ QB_SCRIPT_REC = None
 # TEAM TD SPLIT re-test (2026-12-09, Joe on Marks / Pollard / Brown / Charbonnet: "we do need to look at team split
 # again"): the team's own pass-TD share THIS SEASON (pass TDs / offensive TDs) blended in with TEAM_TD_SPLIT_K TDs of
 # weight on the model's pass-rate split. Failed 2026-10-22 with 7 weeks of 2026; None = off.
-TEAM_TD_SPLIT_K = None
+TEAM_TD_SPLIT_K = 60      # ADOPTED 2026-12-10 with PREV .5 / CAP .05 (Joe: "I would be ok with the adoption for this")
+# middle ground (test, 2026-12-10, Joe: "hard to believe using a team's pass to rush TD rate is not better than a
+# league average"): last season's team split counted at TEAM_TD_SPLIT_PREV weight, and the result held within
+# +/- TEAM_TD_SPLIT_CAP of the model's own number. Game-level check 2021-26 (K 60, prev .5, cap .05): pass-TD
+# error better 2021 / 23 / 24 / 26, slightly worse 2022 / 25.
+TEAM_TD_SPLIT_PREV = 0.5  # vs c24 ALL -.0014/+.0059/-.0026, QB +.002/+.029/-.023, pass TD .000/+.009/-.003;
+TEAM_TD_SPLIT_CAP = 0.05  # weeks better/worse 7/9, 5/11, 7/5 -- 2025 a loss; Joe adopted for 2026 (QB / WR injuries)
+_TEAM_TD_PREV = {}   # team -> (pass TDs, all offensive TDs) last season
 # QB CARRIES FROM THE QB (test, 2026-12-09, Joe on Richardson / Shedeur: "why would carries above 6 get trimmed on QBs
 # that clearly run more than that?"). The team's QB-rush share is anchored on the TEAM's last season (another QB's runs
 # for IND / CLE). QB_OWN_PRIOR = min past starts: the anchor becomes this week's starter's own share of team runs in his
@@ -1998,6 +2005,10 @@ def load_team_adjust(year, week):
             # qb_own: how much of the team's passing yards / completions come from this week's
             # starter's OWN efficiency instead of his receivers' (model default PASS_RECON_W = 25%).
             # 100 = built entirely on the QB (Joe 11/19, MIN: "built for Cousins ... not the other three")
+            pt = (r.get("pass_td") or "").strip().rstrip("%")
+            if pt:
+                v = float(pt)
+                a["pass_td"] = v / 100 if v > 1 else v
             qo = (r.get("qb_own") or "").strip().rstrip("%")
             if qo:
                 v = float(qo)
@@ -4089,7 +4100,13 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if TEAM_TD_SPLIT_K and hist:                  # the team's own split this season (test)
             p_ = sum(num(h["pass_td"]) for h in hist)
             a_ = p_ + sum(num(h["rush_td"]) for h in hist)
-            ptf = min(max((p_ + TEAM_TD_SPLIT_K * ptf) / (a_ + TEAM_TD_SPLIT_K), 0.35), 0.85)
+            pv_ = _TEAM_TD_PREV.get(tm)
+            if TEAM_TD_SPLIT_PREV and pv_:
+                p_ += TEAM_TD_SPLIT_PREV * pv_[0]; a_ += TEAM_TD_SPLIT_PREV * pv_[1]
+            own_ = (p_ + TEAM_TD_SPLIT_K * ptf) / (a_ + TEAM_TD_SPLIT_K)
+            if TEAM_TD_SPLIT_CAP is not None:
+                own_ = ptf + min(max(own_ - ptf, -TEAM_TD_SPLIT_CAP), TEAM_TD_SPLIT_CAP)
+            ptf = min(max(own_, 0.35), 0.85)
         team_proj[tm] = {
             "plays": plays,
             "targets": pass_att * tgt_per_att,
@@ -4115,6 +4132,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             if pool_ > 0:
                 for k_ in ks_:
                     tp_[k_] = max(tp_[k_] + d_ * tp_[k_] / pool_, 0.0)
+            if tm in _DEBUG_TEAMS:
+                print(f"  [team {tm}] TDs: implied {g['implied'] if g else 0:.1f} -> {tds:.2f} TDs, pass share {ptf:.2f}; "
+                      f"game total {_wk_tot[tm]:.1f} vs week avg {_avg_tot:.1f} -> {d_:+.2f} TDs on {'/'.join(ks_)}; "
+                      f"now pass {tp_['pass_td']:.2f}, RB rush {tp_['rush_td']:.2f}, QB rush {tp_['qb_rush_td']:.2f}")
         if _blow:
             d_ = team_proj[tm]["pass_td"] * _blow
             team_proj[tm]["pass_td"] -= d_
@@ -4136,6 +4157,17 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         k_ = max(pool_ - d_, 0.0) / pool_
                         tp_["rush_td"] *= k_
                         tp_["qb_rush_td"] *= k_
+        if adj.get("pass_td") is not None:     # Joe's Pass TD % (Teams tab) -- final, after every TD step (2026-12-10)
+            tp_ = team_proj[tm]
+            all_ = tp_["pass_td"] + tp_["rush_td"] + tp_["qb_rush_td"]
+            r_ = tp_["rush_td"] + tp_["qb_rush_td"]
+            qf_ = tp_["qb_rush_td"] / r_ if r_ else lg["qb_rush_td_frac"]
+            tp_["pass_td"] = all_ * adj["pass_td"]
+            tp_["rush_td"] = all_ * (1 - adj["pass_td"]) * (1 - qf_)
+            tp_["qb_rush_td"] = all_ * (1 - adj["pass_td"]) * qf_
+            if tm in _DEBUG_TEAMS:
+                print(f"  [team {tm}] Pass TD % (sheet) {adj['pass_td']:.0%}: pass {tp_['pass_td']:.2f}, "
+                      f"RB rush {tp_['rush_td']:.2f}, QB rush {tp_['qb_rush_td']:.2f}")
 
 
     # --- game-level plays (PLAYS_TOTAL_W)
@@ -5094,6 +5126,13 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         tdw_c[pid] *= conc ** RZ_EXP
                     else:
                         tdw_t[pid] *= conc ** RZ_EXP
+                    if _DEBUG_PIDS and pid in _DEBUG_PIDS:
+                        print(f"  [debug {pid}] red-zone {'carry' if key == 'c' else 'target'} concentration "
+                              f"x{conc:.2f} -> x{conc ** RZ_EXP:.2f}")
+        if _DEBUG_PIDS and pid in _DEBUG_PIDS:
+            print(f"  [debug {pid}] TD weights: carry share {cs / tot_c[tm] if tot_c[tm] else 0:.3f} x own/proven "
+                  f"{mc:.2f}{' (proven runner)' if hist else ''} -> {tdw_c[pid]:.3f}; target share "
+                  f"{ts / tot_t[tm] if tot_t[tm] else 0:.3f} -> {tdw_t[pid]:.3f}")
     st_, sc_ = collections.defaultdict(float), collections.defaultdict(float)
     for pid, (tm, _, _) in raw.items():
         st_[tm] += tdw_t[pid]; sc_[tm] += tdw_c[pid]
@@ -5169,6 +5208,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             e["ypt"] *= tier_r["ypt"]; e["catch"] *= tier_r["catch"]
         td_t = tdw_t[pid] / st_[tm] if st_[tm] else ts
         td_c = tdw_c[pid] / sc_[tm] if sc_[tm] else cs
+        if _DEBUG_PIDS and pid in _DEBUG_PIDS:
+            print(f"  [debug {pid}] TD shares: {td_c:.3f} of {tm}'s {tp['rush_td']:.2f} rush TDs = {td_c * tp['rush_td']:.2f}; "
+                  f"{td_t:.3f} of {tp['pass_td']:.2f} pass TDs = {td_t * tp['pass_td']:.2f}")
         out[pid] = {
             "rec": targets * e["catch"], "rec_yds": targets * e["ypt"],
             "rec_td": td_t * tp["pass_td"], "rush_yds": carries * e["ypc"],
@@ -5938,6 +5980,10 @@ def main():
     for (tm, wk), r in teams_prev.items():
         team_qbr_prev.setdefault(tm, []).append(float(r["qb_rush_share"]))
     team_qbr_prev = {t: sum(v) / len(v) for t, v in team_qbr_prev.items()}
+    _TEAM_TD_PREV.clear()
+    for (tm, wk), r in teams_prev.items():
+        a_ = _TEAM_TD_PREV.get(tm, (0.0, 0.0))
+        _TEAM_TD_PREV[tm] = (a_[0] + num(r["pass_td"]), a_[1] + num(r["pass_td"]) + num(r["rush_td"]))
     qb_kw = dict(qb_patt=qb_patt, qb_ratt=qb_ratt,
                  qb_eff=qb_eff, team_qbr_prev=team_qbr_prev)
     cutoffs = week_cutoffs(args.year)
@@ -6649,11 +6695,13 @@ def main():
                 for pid_, v_ in proj.items():
                     if pos.get(pid_) == "QB":
                         qpa_[active.get(pid_)] = qpa_.get(active.get(pid_), 0.0) + v_.get("pass_att", 0.0)
-                w.writerow(["team", "plays", "pass_att", "targets", "nonqb_rush", "qb_rush", "qb_pass_att"])
+                w.writerow(["team", "plays", "pass_att", "targets", "nonqb_rush", "qb_rush", "qb_pass_att",
+                            "pass_td", "rush_td", "qb_rush_td"])
                 for tm_, tp_ in sorted(_LAST_TEAM.items()):
                     w.writerow([tm_] + [round(tp_.get(k, 0.0), 2) for k in
                                         ("plays", "pass_att", "targets", "nonqb_rush", "qb_rush")]
-                               + [round(qpa_.get(tm_, 0.0), 2)])
+                               + [round(qpa_.get(tm_, 0.0), 2)]
+                               + [round(tp_.get(k, 0.0), 3) for k in ("pass_td", "rush_td", "qb_rush_td")])
         with open(dest, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["player_id", "player", "pos", "team", "half_ppr",

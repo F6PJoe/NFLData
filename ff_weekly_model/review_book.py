@@ -77,7 +77,11 @@ KEY_TAB = "Key"
 TEAMS_TAB = "Teams"
 # Teams tab (2026-11-19, Joe: "yes add it") -- the team sheet, data/team_adjust_<yr>_wk<NN>.csv
 TEAM_INPUTS = [("Pass rate", "pass_rate"), ("Plays", "plays"), ("QB run share", "qb_rush_share"),
-               ("QB own passing", "qb_own"), ("Wind (mph)", "wind"), ("Rain (mm)", "rain"), ("Note", "note")]
+               ("QB own passing", "qb_own"), ("Pass TD %", "pass_td"), ("Wind (mph)", "wind"), ("Rain (mm)", "rain"),
+               ("Note", "note")]
+# Pass TD % (2026-12-10, Joe: "yes build the pass TD% cell"): the share of the team's offensive TDs that are
+# PASSING TDs -- e.g. 75 for HOU (2.08 pass / 0.50 rush a game). Final: the game-total TD change and the team's
+# own-split rule run first, then his split. QBs keep their league share of the rushing TDs.
 # Wind / Rain (2026-12-08, Joe: "I'm good with an override of the weather"): his own read of the game's weather
 # (e.g. Kevin Roth's pregame update) replaces the forecast for BOTH teams in that game; the model's weather cuts
 # then run on his numbers. Wind = sustained mph at kickoff; rain = mm over the game's first 3 hours.
@@ -338,11 +342,15 @@ def write_teams(ws, year, week, order, games, now, sty):
         wx_ = {}
     vol = {r["team"]: r for r in _read_csv(os.path.join(DATA, f"team_volume_{year}_wk{week:02d}.csv"))}
     season = {}
+    std_ = {}
     for r in _read_csv(os.path.join(DATA, f"team_weekly_{year}.csv")):
         if int(r["week"]) < week:
             a_ = season.setdefault(r["team"], [0.0, 0.0])
             a_[0] += _num(r.get("dropbacks")) or 0.0
             a_[1] += _num(r.get("plays")) or 0.0
+            t_ = std_.setdefault(r["team"], [0.0, 0.0])
+            t_[0] += _num(r.get("pass_td")) or 0.0
+            t_[1] += (_num(r.get("pass_td")) or 0.0) + (_num(r.get("rush_td")) or 0.0)
     try:
         splits = team_splits(year, week)
     except Exception as e:
@@ -364,13 +372,15 @@ def write_teams(ws, year, week, order, games, now, sty):
              "Model pass rate = where the projections END UP this week, after every adjustment (team history, QB style, "
              "game script, the expected-game cut to QB attempts, wind). A Pass rate you enter IS the final rate -- "
              "nothing moves it afterwards. "
+             "Pass TD %: the share of the team's TDs that are PASSING TDs (75 = 75% passing) -- compare 'Season pass TD %' "
+             "and 'Model pass TD %'; it is final, and the running backs / receivers split their side as before. "
              "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
              "as FAVOURITE / UNDERDOG (games in brackets).")
     for i, t in enumerate(lines):
         ws.cell(2 + i, 1, t).font = BF
-    hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Wind (mph)", "Rain (mm)", "Note",
-           "Forecast (wind / rain)", "Season pass rate", "Model pass rate", "Trailing", "Leading", "As favorite", "As underdog",
-           "Model plays", "Model pass att", "Model runs", "Locked"]
+    hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Pass TD %", "Wind (mph)", "Rain (mm)",
+           "Note", "Forecast (wind / rain)", "Season pass rate", "Model pass rate", "Season pass TD %", "Model pass TD %",
+           "Trailing", "Leading", "As favorite", "As underdog", "Model plays", "Model pass att", "Model runs", "Locked"]
     HR = 6
     for j, h in enumerate(hdr, 1):
         c = ws.cell(HR, j, h)
@@ -397,6 +407,11 @@ def write_teams(ws, year, week, order, games, now, sty):
             # cut, against the team's runs. Was attempts / .885 / plays, which counted scrambles as passes and read
             # before the cut -- DET showed 69 for a game projected at 60.
             _final_rate(v_),
+            # passing share of the team's offensive TDs: this season / the model this week (2026-12-10)
+            round(100 * std_[tm][0] / std_[tm][1]) if std_.get(tm) and std_[tm][1] else None,
+            round(100 * _num(v_.get("pass_td")) / (_num(v_.get("pass_td")) + _num(v_.get("rush_td"))
+                                                    + _num(v_.get("qb_rush_td"))))
+            if v_.get("pass_td") and _num(v_.get("pass_td")) + _num(v_.get("rush_td")) else None,
             (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
             (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
             round(_num(v_.get("plays")), 1) if v_.get("plays") else None,
@@ -410,7 +425,8 @@ def write_teams(ws, year, week, order, games, now, sty):
                 c.fill = LOCK
             elif hdr[j - 1] in [n for n, _ in TEAM_INPUTS]:
                 c.fill, c.border = INPUT, BOX
-    for col, wd in zip("ABCDEFGHIJKLMNOPQRST", (7, 6, 10, 8, 11, 13, 10, 10, 50, 16, 11, 11, 9, 9, 11, 11, 10, 11, 10, 7)):
+    for col, wd in zip("ABCDEFGHIJKLMNOPQRSTUVW", (7, 6, 10, 8, 11, 13, 10, 10, 10, 50, 16, 11, 11, 11, 11, 9, 9, 11, 11,
+                                                    10, 11, 10, 7)):
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = ws.cell(HR + 1, 2)
     ws.sheet_properties.tabColor = "375623"
