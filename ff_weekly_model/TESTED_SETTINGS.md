@@ -2067,3 +2067,23 @@ rate and the split rule); QBs keep their share of the rushing side. New read-onl
 Model pass TD %. Test wk14: HOU 75 -> Marks rush TD .60 -> .39 (13.1 -> 11.9), Collins .33 -> .38, Stroud 1.77 ->
 2.06 pass TD; ATL 50 -> Bijan .28 -> .46 (14.8 -> 15.7). Wk14 split (season / model): HOU 81/68, LV 80/67,
 GB 80/67, ATL 50/62, IND 32/52.
+
+### 2026-12-10 (Joe on LA / TE TDs): SAME PERSONNEL and IN-SEASON POSITION TD RATES -- both FAIL, off
+vs c25 (current code incl. the adopted team TD split), ALL fantasy pts 2024 / 2025 / 2026 [weekly starters = top
+15 QB / 30 RB / 50 WR / 15 TE each week]:
+  PERSON_W .3 (pass rate + TD split from games with this week's top-receiver status): +.0004 / -.0002 / +.0005
+     [starters +.0010 / -.0009 / +.0005]; QB -.002/-.005/-.005, RB +.0003/+.0009/+.0045. Stat lines 2026 better
+     (team pass att -.029, pass yds -.128, team carries -.026) but 2024 team pass att +.019.
+  PERSON_W .1: +.0009 / -.0003 / +.0010 [starters +.0022 / -.0009 / +.0010]; QB -.002/-.007/-.006.
+  LG_TD_K 1000: +.0013 / -.0019 / +.0016 (TE +.0068 / -.0044 / +.0067); LG_TD_K 3000: +.0006 / -.0017 / +.0009.
+     In-season position TD rates do NOT fix 2026 TE TDs (they get worse) -- the TE bias is not last season's rate.
+LA wk14 with PERSON_W .1: pass rate .58 -> .53 -- the Teams-tab Pass rate cell remains the tool for LA.
+
+### 2026-12-10 LOW-TOTAL PLAYS CUT LIMIT (PLAYS_TOTAL_LOWCAP; Joe on CLE at 35.5) -- FAIL / noise, off
+Low-total games lose at most X% of plays; high totals untouched. vs c25 ALL 2024/2025/2026 [weekly starters]:
+  0    -.0021/+.0034/+.0006 [-.0018/+.0038/+.0020]   .03  -.0003/+.0015/-.0001 [+.0011/+.0008/-.0005]
+  .06  +.0008/+.0004/-.0001 [+.0019/-.0005/-.0005]   .10  +.0007/-.0004/-.0002 [+.0018/-.0005/.0000]
+Nothing clears noise; 2026 weeks better/worse 4-5 / 7-8. The low-total pass-att shortfall (proj ~29 vs ~31) is
+real but fixing it doesn't improve points. CLE: Teams-tab Plays is the lever.
+ADOPTED 2026-12-10: PLAYS_TOTAL_LOWCAP .03 (Joe: "i'm good with it. apply it") -- near-tie on points, stat lines more
+realistic (low-total team pass att 31.7 proj vs 31.2 actual, was 28.9). CLE wk14 (35.5 total): ~58 -> ~64 plays.

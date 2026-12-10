@@ -280,6 +280,17 @@ TEAM_TD_SPLIT_K = 60      # ADOPTED 2026-12-10 with PREV .5 / CAP .05 (Joe: "I w
 TEAM_TD_SPLIT_PREV = 0.5  # vs c24 ALL -.0014/+.0059/-.0026, QB +.002/+.029/-.023, pass TD .000/+.009/-.003;
 TEAM_TD_SPLIT_CAP = 0.05  # weeks better/worse 7/9, 5/11, 7/5 -- 2025 a loss; Joe adopted for 2026 (QB / WR injuries)
 _TEAM_TD_PREV = {}   # team -> (pass TDs, all offensive TDs) last season
+# SAME PERSONNEL (test, 2026-12-10, Joe on LA without Puka / Adams): a team's pass rate and TD split from games
+# played with THIS week's top receivers. A WR / TE with PERSON_SHARE+ of the team's targets in his games (3+ games)
+# is a top receiver; a past game where any top receiver's status (played / not) differs from this week counts
+# PERSON_W. None = off.
+PERSON_W = None
+PERSON_SHARE = 0.18
+_PWT = {}   # (player, week) -> (team, targets, position) this season
+# LEAGUE TD RATES IN-SEASON (test, 2026-12-10, Joe: "do we ever adjust the league averages during the season"):
+# the position TD rates per target / carry (which split a team's TDs between RB / WR / TE) blended with this
+# season's to date, LG_TD_K targets / carries of last season's. 2026 TEs: 2025 rate high -> TE TDs high. None = off.
+LG_TD_K = None
 # QB CARRIES FROM THE QB (test, 2026-12-09, Joe on Richardson / Shedeur: "why would carries above 6 get trimmed on QBs
 # that clearly run more than that?"). The team's QB-rush share is anchored on the TEAM's last season (another QB's runs
 # for IND / CLE). QB_OWN_PRIOR = min past starts: the anchor becomes this week's starter's own share of team runs in his
@@ -320,6 +331,10 @@ PLAYS_TOTAL_W = 0.65
 # linear, so a total 25% over the week average adds +16% plays; real plays move ~3% across the whole total range.
 # PLAYS_TOTAL_CAP: the rule's change is held to +/- this fraction (.06 = +/-6%). None = off.
 PLAYS_TOTAL_CAP = None
+# PLAYS_TOTAL_LOWCAP (test, 2026-12-10, Joe on CLE at a 35.5 total: "did we test a too low number of plays for really
+# low totals?"): the low-total plays cut can't exceed this (e.g. .03 = at most -3%); high totals untouched. 2024-26
+# lowest-total games (<.85 of the week avg): pass att projected 28.9, actual 31.2. None = off.
+PLAYS_TOTAL_LOWCAP = 0.03   # ADOPTED 2026-12-10 (Joe: "i'm good with it. apply it"): points tie, team pass att better all 3 seasons
 # PLAYS_TOTAL_RUN_W: the total rule's weight on the RUN side (carries) only; the pass side keeps PLAYS_TOTAL_W.
 # 2024-26 by total vs the week avg (<.85 -> 1.15+): actual carries 27.1 / 27.2 / 26.8 / 26.8 / 26.2 (flat), the
 # model's 23.4 -> 30.1; actual pass att 31.1 -> 36.4, the model's 28.7 -> 37.1. None = same as PLAYS_TOTAL_W.
@@ -3843,6 +3858,21 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                  half_life=None):
     """Projections for every active skill player in `week`. No week-`week` data used."""
     _steady_up = set()   # KT_STEADY risers (TRIM_EXEMPT_STEADY)
+    if LG_TD_K and week > 1:
+        ag_ = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
+        for q_, wks_ in player_eff.items():
+            p_ = pos.get(q_)
+            for w_, c_ in wks_.items():
+                if 0 < w_ < week and p_:
+                    a_ = ag_[p_]; a_[0] += c_.get("tgt", 0.0); a_[1] += c_.get("rec_td", 0.0)
+                    a_[2] += c_.get("car", 0.0); a_[3] += c_.get("rush_td", 0.0)
+        eff = {p_: dict(v_) for p_, v_ in eff.items()}
+        for p_, a_ in ag_.items():
+            if p_ in eff:
+                if a_[0]:
+                    eff[p_]["tdpt"] = blend(a_[1] / a_[0], a_[0], eff[p_]["tdpt"], LG_TD_K)
+                if a_[2]:
+                    eff[p_]["tdpc"] = blend(a_[3] / a_[2], a_[2], eff[p_]["tdpc"], LG_TD_K)
     if half_life is None:            # read at call time, so --set HALF_LIFE works
         half_life = HALF_LIFE
     if INLINE_SLOTS and _INLINE:
@@ -3975,6 +4005,27 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 if len(run) >= (RETURN_MIN_MISSED or 2):
                     ret_abs[tm_] |= set(run)
                 run = []
+    pw_ = collections.defaultdict(dict)      # team -> {week: weight} (PERSON_W)
+    if PERSON_W is not None and _PWT:
+        tt_ = collections.defaultdict(float)                      # (team, week) -> targets
+        for (q_, w_), (t_, n_, p_) in _PWT.items():
+            if w_ < week:
+                tt_[(t_, w_)] += n_
+        own_ = collections.defaultdict(lambda: [0.0, 0.0, 0])     # (team, player) -> targets, team targets, games
+        for (q_, w_), (t_, n_, p_) in _PWT.items():
+            if w_ < week and p_ in ("WR", "TE") and tt_[(t_, w_)]:
+                o_ = own_[(t_, q_)]; o_[0] += n_; o_[1] += tt_[(t_, w_)]; o_[2] += 1
+        top_ = collections.defaultdict(list)
+        for (t_, q_), (a_, b_, g_) in own_.items():
+            if g_ >= 3 and a_ / b_ >= PERSON_SHARE:
+                top_[t_].append(q_)
+        for t_, qs_ in top_.items():
+            now_ = {q_: active.get(q_) == t_ and (avail is None or avail.get(q_, 1.0) > 0) for q_ in qs_}
+            for (t2_, w_) in tt_:
+                if t2_ == t_:
+                    then_ = {q_: _PWT.get((q_, w_), (None,))[0] == t_ for q_ in qs_}
+                    if then_ != now_:
+                        pw_[t_][w_] = PERSON_W
     team_proj = {}
     _lg_pa = sum(num(h["pass_att"]) for hs_ in tv.values() for h in hs_)
     _lg_ptd = (sum(num(h["pass_td"]) for hs_ in tv.values() for h in hs_) / _lg_pa) if _lg_pa else None
@@ -4003,6 +4054,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                       pl_anchor, K_PLAYS)
         ph = qhist if TEAM_RATE_STARTER_ONLY else hist
         wt_ = [TEAM_RATE_RETURN_W if int(h["week"]) in ret_abs.get(tm, ()) else 1.0 for h in ph]
+        if pw_.get(tm):
+            wt_ = [w_ * pw_[tm].get(int(h["week"]), 1.0) for w_, h in zip(wt_, ph)]
         obs_pr = (sum(w_ * float(h["pass_rate"]) for w_, h in zip(wt_, ph)) / sum(wt_)
                   if ph and sum(wt_) else 0)
         prate = blend(obs_pr, sum(wt_), pr_anchor, K_PASS_RATE)
@@ -4098,8 +4151,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if TD_SPLIT_SLOPE:
             ptf = min(max(ptf + TD_SPLIT_SLOPE * (prate - lg["pass_rate"]), 0.35), 0.85)
         if TEAM_TD_SPLIT_K and hist:                  # the team's own split this season (test)
-            p_ = sum(num(h["pass_td"]) for h in hist)
-            a_ = p_ + sum(num(h["rush_td"]) for h in hist)
+            ww_ = {int(h["week"]): pw_.get(tm, {}).get(int(h["week"]), 1.0) for h in hist}
+            p_ = sum(ww_[int(h["week"])] * num(h["pass_td"]) for h in hist)
+            a_ = p_ + sum(ww_[int(h["week"])] * num(h["rush_td"]) for h in hist)
             pv_ = _TEAM_TD_PREV.get(tm)
             if TEAM_TD_SPLIT_PREV and pv_:
                 p_ += TEAM_TD_SPLIT_PREV * pv_[0]; a_ += TEAM_TD_SPLIT_PREV * pv_[1]
@@ -4189,6 +4243,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 d_ = PLAYS_TOTAL_W * (tot[tm] / avg_tot - 1)
                 if PLAYS_TOTAL_CAP is not None:
                     d_ = min(max(d_, -PLAYS_TOTAL_CAP), PLAYS_TOTAL_CAP)
+                if PLAYS_TOTAL_LOWCAP is not None:            # limit only the LOW-total cut (test)
+                    d_ = max(d_, -PLAYS_TOTAL_LOWCAP)
                 new *= 1 + d_
             f_ = new / base[tm]
             if tm in tot and avg_tot and not _TEAM_ADJ.get(tm, {}).get("plays"):
@@ -6023,6 +6079,11 @@ def main():
         except FileNotFoundError:
             continue
         hist_seasons.append(strip_kneels(rows_, yr)[0] if KNEELS_OUT else rows_)
+    _PWT.clear()
+    for r_ in cur_rows:
+        if r_.get("season_type", "REG") == "REG" and r_.get("position") in ("WR", "TE", "RB"):
+            _PWT[(r_["player_id"], int(r_["week"]))] = (r_.get("team") or r_.get("recent_team"), num(r_["targets"]),
+                                                       r_["position"])
     bt_eff = player_eff_by_week(cur_rows, prev_rows,
                                 older=hist_seasons[-2::-1] if EFF_LAST_FULL else ())
     _QB_OWN.clear()
