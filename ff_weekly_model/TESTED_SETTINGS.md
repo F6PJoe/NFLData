@@ -2041,3 +2041,12 @@ MIN plays 61 (Joe) came out 59.0 after PLAYS_TOTAL_W's low-total cut (39.5 total
 game's plays, so teams with a plays call skip that cut. Backtests never read the sheet -> unaffected.
 Cousins wk14 with Joe's MIN row (pass rate 58, plays 61, QB own .75): 30.0 att / 201 yds / 14.4 -> 32.9 / 229 / 15.4.
 Trace: PROJ_TEAM=MIN prints a team's plays / pass rate / dropbacks / sacks / attempts.
+
+### FIX 2026-12-09: Teams-tab Pass rate is the FINAL rate; Model pass rate column shows the final rate (Joe: "yes")
+Joe entered DET 60 thinking the model was at 69 (column L). L was attempts / .885 / plays: it counted scrambles
+as passes (the Pass rate cell, Season column and model count them as runs) and was read before the expected-game
+cut to QB attempts. The projections already had DET at ~60. Now: L (and Model pass att) use the QBs' FINAL attempts,
+dropbacks = att / .934, scrambles in runs. An entered Pass rate skips wind / rain / GS_PASS / GS_RUSH / QB style /
+QB_SCRIPT_ATT, and the game-total plays change keeps his mix. Live only (backtests never read the sheet).
+Wk14 rerun: DET 60, MIN 58 in column L; Gibbs 25.0, Goff 23.8 (38.2 att). Model consensus column now drops
+placeholders like the published consensus (see ff_weekly_proj/build_consensus.py).

@@ -194,6 +194,17 @@ def _describe(e):
     return "/".join(x for x in parts if x) or "cleared"
 
 
+def _final_rate(v_):
+    """the model's pass rate for the game, the SAME measure as the Pass rate cell, the season column and the
+    model (team_weekly): dropbacks = attempts + sacks (league 6.6%), QB scrambles count as runs."""
+    att = _num(v_.get("qb_pass_att")) or _num(v_.get("pass_att"))
+    runs = (_num(v_.get("nonqb_rush")) or 0) + (_num(v_.get("qb_rush")) or 0)
+    if not att:
+        return None
+    db = att / 0.934
+    return round(100 * db / (db + runs))
+
+
 def team_adjust_path(year, week):
     return os.path.join(DATA, f"team_adjust_{year}_wk{week:02d}.csv")
 
@@ -343,14 +354,16 @@ def write_teams(ws, year, week, order, games, now, sty):
     LOCK = PatternFill("solid", fgColor="D9D9D9")
     ws.cell(1, 1, "TEAMS -- whole-team adjustments (the team sheet). Fill a green cell to REPLACE the model's "
                   "number for that team; leave blank for the model's.").font = Font(name="Arial", size=13, bold=True)
-    lines = ("Pass rate: % of plays that are dropbacks (passes + sacks + scrambles) -- compare 'Season pass rate'. "
+    lines = ("Pass rate: % of plays that are dropbacks (passes + sacks; QB scrambles count as runs) -- compare 'Season pass rate'. "
              "Plays: plays per game. QB run share: % of the team's runs the QB takes.",
              "QB own passing: % of the team's passing yards and catches built on THIS week's QB's own passing "
              "instead of what his receivers did with earlier QBs (model 25%; 100 = all him -- a new, better QB). "
              "WIND / RAIN: your read of the game's weather, replacing the forecast for BOTH teams (wind = mph at "
              "kickoff; rain = mm over the first 3 hours: light 1-2, steady 3-6, heavy 6+; 1 inch = 25 mm).",
              "Lines do NOT carry to next week -- each week's tab starts from that week's sheet. "
-             "Model pass rate = what the projections use THIS week (team history + QB style + game script + wind). "
+             "Model pass rate = where the projections END UP this week, after every adjustment (team history, QB style, "
+             "game script, the expected-game cut to QB attempts, wind). A Pass rate you enter IS the final rate -- "
+             "nothing moves it afterwards. "
              "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
              "as FAVOURITE / UNDERDOG (games in brackets).")
     for i, t in enumerate(lines):
@@ -380,12 +393,14 @@ def write_teams(ws, year, week, order, games, now, sty):
             # as DROPBACKS (pass attempts + sacks + scrambles), the same measure as the season column: projected
             # attempts / .885 (2026 league: 6.6% of dropbacks are sacks, 4.9% scrambles). Counting a running
             # QB's scrambles as runs showed WAS at 49 vs 57 (2026-12-03).
-            round(100 * _num(v_.get("pass_att")) / 0.885 / _num(v_["plays"]))
-            if _num(v_.get("plays")) else None,
+            # FINAL (2026-12-09, Joe: Goff's expected-game cut was listed nowhere): the QBs' attempts after every
+            # cut, against the team's runs. Was attempts / .885 / plays, which counted scrambles as passes and read
+            # before the cut -- DET showed 69 for a game projected at 60.
+            _final_rate(v_),
             (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
             (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
             round(_num(v_.get("plays")), 1) if v_.get("plays") else None,
-            round(_num(v_.get("pass_att")), 1) if v_.get("pass_att") else None,
+            round(_num(v_.get("qb_pass_att")) or _num(v_.get("pass_att")), 1) if v_.get("pass_att") else None,
             round(_num(v_.get("nonqb_rush")) + _num(v_.get("qb_rush")), 1) if v_.get("plays") else None,
             "yes" if locked else ""]
         for j, x in enumerate(vals, 1):

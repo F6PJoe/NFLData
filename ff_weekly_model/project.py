@@ -1932,6 +1932,13 @@ def load_consensus_for(year, week):
             per.setdefault(k, []).append(v[0])
     if not per:
         return {}, "none found"
+    # placeholders out, the same rule as the published consensus (ff_weekly_proj/build_consensus.py, 2026-12-09)
+    for k, v in per.items():
+        if len(v) >= 3:
+            xs = sorted(v)
+            med = xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2
+            if med >= 8.0:
+                per[k] = [x for x in v if x >= 0.25 * med]
     return ({k: sum(v) / len(v) for k, v in per.items()},
             f"mean of sources that projected him, {label}")
 
@@ -4020,16 +4027,19 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 qbr = (n_ * sum(float(h["qb_rush_share"]) for h in hw) / n_ + WOWY_K_TEAM * qbr) / (n_ + WOWY_K_TEAM)
         g = games.get((tm, week))
         dev_ = prate - lg["pass_rate"]          # GS_PASS_ID / GS_RUSH_ID team type
-        if g and WX_SMOOTH:
+        # Joe's pass rate (Teams tab) is the FINAL rate for the game (2026-12-09, Joe: "how am I supposed to know
+        # there is a model cut of Goff's attempts"): no weather / game-script / QB-style / expected-game moves after it
+        gx = None if adj.get("pass_rate") else g
+        if gx and WX_SMOOTH:
             prate -= WIND_PASS_PENALTY * min(max((g["wind"] - WX_SMOOTH[0]) / (WX_SMOOTH[1] - WX_SMOOTH[0]), 0.0), 1.0)
-        elif g and g["wind"] >= WIND_THRESHOLD:
+        elif gx and g["wind"] >= WIND_THRESHOLD:
             prate -= WIND_PASS_PENALTY
-        if g and WIND20_RATE and g["wind"] >= 20:          # 20+ mph: an extra pass-rate cut (test)
+        if gx and WIND20_RATE and g["wind"] >= 20:          # 20+ mph: an extra pass-rate cut (test)
             prate -= WIND20_RATE
-        if g and RAIN_RATE and (g.get("rain") or 0.0) >= RAIN_RATE[0]:   # heavy rain: fewer dropbacks (test)
+        if gx and RAIN_RATE and (g.get("rain") or 0.0) >= RAIN_RATE[0]:   # heavy rain: fewer dropbacks (test)
             prate -= RAIN_RATE[1] if (g.get("margin") or 0.0) > 0 or len(RAIN_RATE) < 3 else RAIN_RATE[2]
         dropbacks = plays * prate
-        if GS_PASS_ID is not None and g and "margin" in g:
+        if GS_PASS_ID is not None and gx and "margin" in g:
             dropbacks *= min(max(1 + g["margin"] * (GS_PASS_BASE + GS_PASS_ID * dev_), 0.8), 1.2)
         sack_ = lg["sack_rate"]
         if SACK_OWN_K and qhist:
@@ -4045,7 +4055,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         # GAME SCRIPT on the RUN side only: a team expected to trail runs less
         # (and one expected to lead, more), without inventing extra pass
         # attempts (a run<->pass shift was tested: worse -- TESTED_SETTINGS.md).
-        if GS_RUSH and g and "margin" in g:
+        if GS_RUSH and gx and "margin" in g:
             gs_ = GS_RUSH * (max(0.0, 1 - GS_RUSH_ID * max(dev_, 0.0)) if GS_RUSH_ID is not None else 1.0)
             rush_att *= max(0.6, 1 + gs_ * g["margin"])
         tds = imp_to_td(g["implied"]) if g else lg["plays"] * 0 + 2.4
@@ -4155,6 +4165,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             if PLAYS_TOTAL_RUN_W is not None and tm in tot and avg_tot:
                 fr_ = 1 + PLAYS_TOTAL_RUN_W * (tot[tm] / avg_tot - 1)
             ps_, rs_ = tp["pass_att"], tp["nonqb_rush"] + tp["qb_rush"]
+            if _TEAM_ADJ.get(tm, {}).get("pass_rate") and ps_ + rs_:   # Joe's rate: same plays, his mix
+                f_ = fr_ = (f_ * ps_ + fr_ * rs_) / (ps_ + rs_)
             for k in ("targets", "pass_att"):
                 tp[k] *= f_
             for k in ("nonqb_rush", "qb_rush"):
@@ -4864,7 +4876,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             lg_cpa = sum(c for _, c in st_) / sum(a for a, _ in st_) if st_ else 0.0
         if QB_STYLE_PASS:
             for tm_ in qt:
-                if not qt[tm_] or not lg_cpa:
+                if not qt[tm_] or not lg_cpa or _TEAM_ADJ.get(tm_, {}).get("pass_rate"):
                     continue
                 cpa_t = sum(ps_ / qt[tm_] * blend(own_[q_][1] / own_[q_][0] if own_[q_][0] else lg_cpa,
                                                    own_[q_][0], lg_cpa, QB_STYLE_K)
@@ -5475,7 +5487,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             m_ = g_["margin"] / 10
             t_ = ((g_["implied"] + (o_["implied"] if o_ else g_["implied"])) - 44) / 10
             x_ = (m_, m_ * m_, t_, t_ * t_)
-            fa = 1 + sum(a * b for a, b in zip(ca_, x_)) if ca_ else 1.0
+            fa = 1 + sum(a * b for a, b in zip(ca_, x_)) if ca_ and not _TEAM_ADJ.get(tm_, {}).get("pass_rate") else 1.0
             fy = 1 + sum(a * b for a, b in zip(cy_, x_)) if cy_ else 1.0
             if pos.get(pid) == "QB":
                 for k in ("pass_att", "pass_cmp"):
@@ -6623,10 +6635,16 @@ def main():
             with open(os.path.join(DATA, f"team_volume_{args.year}_wk{args.week:02d}{tag}.csv"),
                       "w", newline="", encoding="utf-8") as fh:
                 w = csv.writer(fh)
-                w.writerow(["team", "plays", "pass_att", "targets", "nonqb_rush", "qb_rush"])
+                # qb_pass_att: the QBs' FINAL attempts (after the expected-game cut), for the Teams tab
+                qpa_ = {}
+                for pid_, v_ in proj.items():
+                    if pos.get(pid_) == "QB":
+                        qpa_[active.get(pid_)] = qpa_.get(active.get(pid_), 0.0) + v_.get("pass_att", 0.0)
+                w.writerow(["team", "plays", "pass_att", "targets", "nonqb_rush", "qb_rush", "qb_pass_att"])
                 for tm_, tp_ in sorted(_LAST_TEAM.items()):
                     w.writerow([tm_] + [round(tp_.get(k, 0.0), 2) for k in
-                                        ("plays", "pass_att", "targets", "nonqb_rush", "qb_rush")])
+                                        ("plays", "pass_att", "targets", "nonqb_rush", "qb_rush")]
+                               + [round(qpa_.get(tm_, 0.0), 2)])
         with open(dest, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["player_id", "player", "pos", "team", "half_ppr",
