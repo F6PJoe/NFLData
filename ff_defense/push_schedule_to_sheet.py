@@ -65,6 +65,27 @@ def main():
     service = build("sheets", "v4", credentials=creds, cache_discovery=False)
     sheet = service.spreadsheets()
 
+    # Make sure the tab physically has room for this week's teams before
+    # writing a single cell. finalize_live_sheet.py trims surplus rows with
+    # deleteDimension, which removes REAL grid rows, so the tab shrinks to fit
+    # whatever week just ran. Week 14 had 2 byes and left the grid at 31 rows;
+    # weeks 15-18 have no byes and need 33. Without this, the write either
+    # fails on the grid limit or silently drops the last teams off the board.
+    meta = sheet.get(spreadsheetId=SHEET_ID).execute()
+    gid = next(sh["properties"]["sheetId"] for sh in meta["sheets"]
+               if sh["properties"]["title"] == TAB)
+    grid_rows = next(sh["properties"]["gridProperties"]["rowCount"]
+                     for sh in meta["sheets"]
+                     if sh["properties"]["sheetId"] == gid)
+    needed = len(by_team) + 1          # +1 for the header
+    if grid_rows < needed:
+        sheet.batchUpdate(spreadsheetId=SHEET_ID, body={"requests": [{
+            "appendDimension": {"sheetId": gid, "dimension": "ROWS",
+                                "length": needed - grid_rows}
+        }]}).execute()
+        print(f"Grew '{TAB}' from {grid_rows} to {needed} rows for "
+              f"{len(by_team)} teams.")
+
     existing = sheet.values().get(spreadsheetId=SHEET_ID, range=f"{TAB}!B2:B").execute()
     existing_teams = [row[0] if row else "" for row in existing.get("values", [])]
 

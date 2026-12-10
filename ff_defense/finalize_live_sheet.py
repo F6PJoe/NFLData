@@ -138,11 +138,22 @@ def main():
     # blanks are gone the data is contiguous from row 2, so everything from
     # last_row+1 down is surplus. (0-indexed startIndex is last_row; endIndex
     # is exclusive, so MAX_ROW covers through 1-indexed row MAX_ROW.)
-    if last_row < MAX_ROW:
+    #
+    # CLAMPED TO THE GRID. deleteDimension removes real grid rows, so this
+    # shrinks the tab a little every week it runs -- and once the grid was
+    # down to exactly the data, asking to delete rows past the end stopped
+    # being a no-op and became a hard 400: "Tried to delete row index 31 but
+    # there are only 31 rows." That took out every mid-week refresh of week
+    # 14. Delete only what actually exists.
+    grid_rows = next(sh["properties"]["gridProperties"]["rowCount"]
+                     for sh in sheet.get(spreadsheetId=SHEET_ID).execute()["sheets"]
+                     if sh["properties"]["sheetId"] == TAB_GID)
+    end = min(MAX_ROW, grid_rows)
+    if last_row < end:
         delete_requests.append({
             "deleteDimension": {
                 "range": {"sheetId": TAB_GID, "dimension": "ROWS",
-                          "startIndex": last_row, "endIndex": MAX_ROW}
+                          "startIndex": last_row, "endIndex": end}
             }
         })
 
