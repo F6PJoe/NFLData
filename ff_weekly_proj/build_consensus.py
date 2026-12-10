@@ -135,9 +135,49 @@ def load_source(source, pos):
         return []
 
 
+# PLACEHOLDER PROJECTIONS (2026-12-09, Joe: "is it worth not including any projections that are super far off on a
+# player like FFToday is on Gibbs" -- FFToday 1.0 vs a 23 median pulled his published consensus 22.9 -> 20.1).
+# A source under PLACEHOLDER_FRAC of the player's median, when that median is PLACEHOLDER_MED+ half-PPR points, is a
+# "may not play" stand-in, not a projection: left out. Tested on 2026 wks 1-13 (consensus vs actual, players who
+# played): 0.25 / 8 -> RMSE -.0009, 5 dropped (all FFToday 1.0-1.5), no missed game lost. Wider cuts (0.4-0.6, or
+# trimming highs) were WORSE -- a site shading a questionable player (CBS 15.7 on Gibbs) is often right.
+PLACEHOLDER_FRAC = 0.25
+PLACEHOLDER_MED = 8.0
+
+
+def row_points(pos, row):
+    g = lambda c: num(row.get(c, "")) or 0
+    return scoring.half_ppr_points({
+        "pass_yds": g("Pass Yds"), "pass_td": g("Pass TD"), "pass_int": g("Pass Int"),
+        "rush_yds": g("Rush Yds"), "rush_td": g("Rush TD"), "rec": g("Rec"), "rec_yds": g("Rec Yds"),
+        "rec_td": g("Rec TD"), "fum": g("Fumbles" if pos == "QB" else "Fum")})
+
+
+def placeholders(pos):
+    """-> {(player key, source)} projections to leave out (see PLACEHOLDER_FRAC)."""
+    pts = {}
+    for source in SOURCES:
+        for row in load_source(source, pos):
+            if any(num(row.get(col, "")) for col in STAT_COLUMNS[pos]):
+                pts.setdefault(normalize_name(clean_name(row[pos])), []).append((source, row_points(pos, row)))
+    out = set()
+    for key, v in pts.items():
+        if len(v) < MIN_SOURCES:
+            continue
+        xs = sorted(x for _, x in v)
+        med = xs[len(xs) // 2] if len(xs) % 2 else (xs[len(xs) // 2 - 1] + xs[len(xs) // 2]) / 2
+        if med >= PLACEHOLDER_MED:
+            for source, x in v:
+                if x < PLACEHOLDER_FRAC * med:
+                    out.add((key, source))
+                    print(f"  placeholder left out: {key} {source} {x:.1f} (median {med:.1f})")
+    return out
+
+
 def merge_position(pos):
     players = {}
     order = []
+    skip = placeholders(pos)
 
     for source in SOURCES:
         rows = load_source(source, pos)
@@ -151,6 +191,8 @@ def merge_position(pos):
                 continue
             name = clean_name(row[pos])
             key = normalize_name(name)
+            if (key, source) in skip:
+                continue
             team = clean_team(row.get("Team", ""))
             if key not in players:
                 players[key] = {
