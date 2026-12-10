@@ -267,6 +267,32 @@ WX_RB_REC_EXEMPT = None
 QB_SCRIPT_ATT = (0.0164, -0.0431, -0.0555, -0.0247)
 QB_SCRIPT_YDS = (0.0597, -0.0094, -0.0381, 0.0286)
 QB_SCRIPT_REC = None
+# QB_SCRIPT_REC 2 (test, 2026-12-09, Joe: TEN/DET showed more targets than QB attempts): receivers' TARGETS only follow
+# the attempts change (points identical by construction); 3 = targets + catches (yards still follow via PASS_RECON_W).
+# TEAM TD SPLIT re-test (2026-12-09, Joe on Marks / Pollard / Brown / Charbonnet: "we do need to look at team split
+# again"): the team's own pass-TD share THIS SEASON (pass TDs / offensive TDs) blended in with TEAM_TD_SPLIT_K TDs of
+# weight on the model's pass-rate split. Failed 2026-10-22 with 7 weeks of 2026; None = off.
+TEAM_TD_SPLIT_K = None
+# QB CARRIES FROM THE QB (test, 2026-12-09, Joe on Richardson / Shedeur: "why would carries above 6 get trimmed on QBs
+# that clearly run more than that?"). The team's QB-rush share is anchored on the TEAM's last season (another QB's runs
+# for IND / CLE). QB_OWN_PRIOR = min past starts: the anchor becomes this week's starter's own share of team runs in his
+# starts (last 4 seasons, x QB_RUSH_TD_DECAY per season back). QB_TRIM_OWN_EXEMPT = carries a start: a QB whose own
+# past starts average that many keeps all his carries (QB_CARRY_TRIM skips him). None = off.
+QB_OWN_PRIOR = None
+QB_TRIM_OWN_EXEMPT = None
+# (2026-12-09, Joe: "if the QB carries being more accurate fails on points, we need to figure out what makes it worse")
+# QB_OWN_PRIOR_W: weight on his own share (rest on the team's); QB_OWN_PRIOR_DOWN: only when his own share is LOWER.
+QB_OWN_PRIOR_W = 1.0
+QB_OWN_PRIOR_DOWN = None
+# QB GOAL-LINE ROLE THIS SEASON (ADOPTED 2026-12-09, Joe on Ward / Winston): a QB without two proven seasons whose
+# rushing TDs THIS season come at QB_RTD_CUR[1] x the league QB rate or better on QB_RTD_CUR[0]+ carries gets that rate,
+# shrunk by QB_RTD_CUR[2] carries (the TDs come out of the team's pool, as for proven runners). None = off.
+QB_RTD_CUR = (20, 1.5, 40)
+_QB_OWN = {}   # QB -> [weighted share sum, weighted starts, weighted carries]
+# EXCEPTION LIST, SAME LINEUP (test, 2026-12-09, Joe on Coleman: "Stop the exception list from counting weeks a key
+# teammate was out"): a past miss does not count if a same-position teammate (RB with RB, WR with WR/TE) who averages
+# EXLIST_MATES of the offensive snaps in his games was absent that week and is active now. None = off.
+EXLIST_MATES = None
 RAIN_T2 = None
 # GUSTS (test, 2026-11-29, Joe: "lots of weather today, especially some wind issues"). Dry 2021-26 games with
 # sustained wind 10-15 mph (Open-Meteo archive), vs the team's own season avg: gusts <25 ypa 1.00, pass TD .98;
@@ -1145,6 +1171,7 @@ WOWY_MIN_CAR = 0.50
 _TEAM_WEEK = {}
 _LAST_TEAM = {}   # team_proj of the last project_week call
 _DEBUG_PIDS = set(filter(None, os.environ.get("PROJ_DEBUG", "").split(",")))   # player ids to trace
+_DEBUG_TEAMS = set(filter(None, os.environ.get("PROJ_TEAM", "").upper().split(",")))   # teams to trace (volume)
 # TEAM RUN GAME (2026-10-22, Joe: "the Texans run game is kinda bad"; GB's
 # all season). An RB's yards per carry was shrunk toward the LEAGUE RB mean;
 # with TEAM_YPC_W the mean he is shrunk toward is moved toward his TEAM's
@@ -3418,7 +3445,46 @@ def exlist_new(year=None):
             for r in csv.DictReader(open(path, newline="", encoding="utf-8")):
                 if r.get("exited") == "1" and num(r.get("secs_remaining")) >= PBP_EXIT_MIN_SECS:
                     st["exits"].add((r["player_id"], int(r["week"])))
+    if EXLIST_MATES and year:                         # who played each week, and for whom (test)
+        base = os.path.join(os.path.dirname(HERE), "ff_utilization", "cached", "nflverse")
+        xw = {}
+        px = os.path.join(base, "players.csv")
+        if os.path.exists(px):
+            for r in csv.DictReader(open(px, newline="", encoding="utf-8")):
+                if r.get("pfr_id") and r.get("gsis_id"):
+                    xw[r["pfr_id"]] = r["gsis_id"]
+        snap = collections.defaultdict(dict)            # week -> {pid: (team, pos, offense pct)}
+        path = os.path.join(base, f"snaps_{year}.csv")
+        if os.path.exists(path):
+            for r in csv.DictReader(open(path, newline="", encoding="utf-8")):
+                g = xw.get(r.get("pfr_player_id"))
+                if g and r.get("game_type") == "REG" and num(r.get("offense_snaps")) > 0:
+                    snap[int(r["week"])][g] = (r["team"], r.get("position", ""), num(r.get("offense_pct")))
+        st["snap"] = snap
     return st
+
+
+def _exlist_hist(st, pid, week, cand):
+    """His recorded misses, minus (EXLIST_MATES) weeks a key same-position teammate active now was absent."""
+    h = st["hist"].get(pid, [])
+    snap = st.get("snap")
+    if not EXLIST_MATES or not snap or not h:
+        return [m for _, m in h]
+    grp = lambda p: "RB" if p in ("RB", "FB", "HB") else "WR" if p in ("WR", "TE") else p
+    me = [(w, snap[w][pid]) for w in snap if w < week and pid in snap[w]]
+    if not me:
+        return [m for _, m in h]
+    tm_, g_ = me[-1][1][0], grp(me[-1][1][1])
+    games = collections.defaultdict(list)
+    for w in snap:
+        if w < week:
+            for q, (t, p, pc) in snap[w].items():
+                if q != pid and t == tm_ and grp(p) == g_:
+                    games[q].append(pc)
+    keys = {q for q, v in games.items() if len(v) >= 2 and sum(v) / len(v) >= EXLIST_MATES and q in cand}
+    if not keys:
+        return [m for _, m in h]
+    return [m for w, m in h if not any(q not in snap.get(w, {}) for q in keys)]
 
 
 def exlist_check(st, week, cand):
@@ -3429,7 +3495,9 @@ def exlist_check(st, week, cand):
     for pid, (po, pr) in cand.items():
         if po not in EXLIST_POS or pr < EXLIST_MIN_PTS:
             continue
-        h = [m for _, m in hist.get(pid, [])]
+        h = _exlist_hist(st, pid, week, cand) if EXLIST_MATES else [m for _, m in hist.get(pid, [])]
+        if pid in on and EXLIST_MATES and len(h) < EXLIST_ADD[0]:
+            del on[pid]                               # too few same-lineup games left to keep him on
         if pid in on and EXLIST_REM_MODE == "mean":
             last = h[-int(EXLIST_N):]
             if last and sum(last) / len(last) <= 0:
@@ -3932,6 +4000,12 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         qb_prior = (team_qbr_prev or {}).get(tm, lg["qb_rush_share"])
         if NEW_STARTER_LG and tm in backup_era:        # last season's QB runs were another QB's
             qb_prior = lg["qb_rush_share"]
+        if QB_OWN_PRIOR and starter_wks and tm in best:   # the starter's own runs (test)
+            o_ = _QB_OWN.get(best[tm][1])
+            if o_ and o_[1] >= QB_OWN_PRIOR:
+                own_ = o_[0] / o_[1]
+                if not (QB_OWN_PRIOR_DOWN and own_ > qb_prior):
+                    qb_prior = QB_OWN_PRIOR_W * own_ + (1 - QB_OWN_PRIOR_W) * qb_prior
         qh = qhist if TEAM_RATE_STARTER_ONLY else hist
         qbr = blend(sum(float(h["qb_rush_share"]) for h in qh) / len(qh) if qh else 0, len(qh),
                     qb_prior, K_QB_RUSH)
@@ -3965,6 +4039,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 sack_ = blend(sk_ / db_, db_, lg["sack_rate"], SACK_OWN_K)
         pass_att = dropbacks * (1 - sack_)
         rush_att = plays * (1 - prate)
+        if tm in _DEBUG_TEAMS:
+            print(f"  [team {tm}] plays {plays:.1f}  pass rate {prate:.3f}  dropbacks {dropbacks:.1f}  "
+                  f"sack rate {sack_:.3f}  pass att {pass_att:.1f}")
         # GAME SCRIPT on the RUN side only: a team expected to trail runs less
         # (and one expected to lead, more), without inventing extra pass
         # attempts (a run<->pass shift was tested: worse -- TESTED_SETTINGS.md).
@@ -3999,6 +4076,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         ptf = lg["pass_td_frac"]
         if TD_SPLIT_SLOPE:
             ptf = min(max(ptf + TD_SPLIT_SLOPE * (prate - lg["pass_rate"]), 0.35), 0.85)
+        if TEAM_TD_SPLIT_K and hist:                  # the team's own split this season (test)
+            p_ = sum(num(h["pass_td"]) for h in hist)
+            a_ = p_ + sum(num(h["rush_td"]) for h in hist)
+            ptf = min(max((p_ + TEAM_TD_SPLIT_K * ptf) / (a_ + TEAM_TD_SPLIT_K), 0.35), 0.85)
         team_proj[tm] = {
             "plays": plays,
             "targets": pass_att * tgt_per_att,
@@ -4059,6 +4140,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             g = wk_games.get(tm)
             if not g or not base[tm]:
                 continue
+            if _TEAM_ADJ.get(tm, {}).get("plays"):     # Joe's plays call already is this game's plays (2026-12-09:
+                continue                                # MIN 61 came out 59 after the low-total cut)
             new = base[tm]
             if tm in tot and avg_tot:
                 d_ = PLAYS_TOTAL_W * (tot[tm] / avg_tot - 1)
@@ -4097,6 +4180,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 tp[k] *= fp_
             for k in ("nonqb_rush", "qb_rush"):
                 tp[k] *= fr_
+
+    for tm in _DEBUG_TEAMS & set(team_proj):
+        print(f"  [team {tm}] after total / team exception list: pass att {team_proj[tm]['pass_att']:.1f}  "
+              f"targets {team_proj[tm]['targets']:.1f}  plays {team_proj[tm]['plays']:.1f}")
 
     # --- same-lineup weeks (SAME_LINEUP_POS): which past weeks of each player
     # were played with this week's bigger-role teammates on the field
@@ -4849,6 +4936,11 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         # A loose one-accumulated-rate gate swept in flukes and looked like
         # upward adjustment never works; the season gate shows it does.
         proven = (qb_td_proven or {}).get(pid)
+        if QB_RTD_CUR and not proven:                 # this season's goal-line role (test)
+            cc_ = sum(c for wk, (c, t) in (qb_rush.get(pid) or {}).items() if 0 < wk < week)
+            tt_ = sum(t for wk, (c, t) in (qb_rush.get(pid) or {}).items() if 0 < wk < week)
+            if cc_ >= QB_RTD_CUR[0] and tt_ / cc_ >= QB_RTD_CUR[1] * lg_qb_td_rate:
+                return carries * blend(tt_ / cc_, cc_, lg_qb_td_rate, QB_RTD_CUR[2])
         if a_car:
             own = a_td / a_car
             if own >= lg_qb_td_rate:
@@ -5252,7 +5344,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             att = ps * tp["pass_att"]
             carries = rs * tp["qb_rush"]
             # (Joe's "QB carries" call is his number -- never trimmed)
-            if QB_CARRY_TRIM and pid not in _QB_RUSH and carries > QB_CARRY_TRIM[1]:
+            o_ = _QB_OWN.get(pid) if QB_TRIM_OWN_EXEMPT else None
+            runner_ = bool(o_ and o_[1] >= (QB_OWN_PRIOR or 3) and o_[2] / o_[1] >= QB_TRIM_OWN_EXEMPT)
+            if QB_CARRY_TRIM and pid not in _QB_RUSH and carries > QB_CARRY_TRIM[1] and not runner_:
                 carries = QB_CARRY_TRIM[1] + (carries - QB_CARRY_TRIM[1]) * QB_CARRY_TRIM[0]
             ypa, cmp_pct = lg_qb_ypa, lg_qb_cmp
             int_rate = qb_eff["int_rate"]
@@ -5389,6 +5483,10 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         v[k] *= fa
                 if "pass_yds" in v:
                     v["pass_yds"] *= fy
+            elif QB_SCRIPT_REC in (2, 2.0, 3, 3.0):      # targets (2) / + catches (3) only
+                for k in (("targets",) if QB_SCRIPT_REC in (2, 2.0) else ("targets", "rec")):
+                    if k in v:
+                        v[k] *= fa
             elif QB_SCRIPT_REC:
                 for k in ("targets", "rec"):
                     if k in v:
@@ -5598,7 +5696,7 @@ def main():
         if k == "SAME_LINEUP_XTGT":
             globals()[k] = None if v == "None" else tuple(float(x) if i != 1 else x for i, x in enumerate(v.split("/")))
             continue
-        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD"):     # 0.5/4 | 3/0.04
+        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR"):     # 0.5/4 | 3/0.04
             globals()[k] = None if v == "None" else tuple(float(x) for x in v.split("/"))
             continue
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3
@@ -5869,6 +5967,25 @@ def main():
         hist_seasons.append(strip_kneels(rows_, yr)[0] if KNEELS_OUT else rows_)
     bt_eff = player_eff_by_week(cur_rows, prev_rows,
                                 older=hist_seasons[-2::-1] if EFF_LAST_FULL else ())
+    _QB_OWN.clear()
+    if QB_OWN_PRIOR or QB_TRIM_OWN_EXEMPT:            # each QB's own runs in his past starts (test)
+        yrs_ = [yr for yr in range(args.year - 4, args.year)
+                if os.path.exists(os.path.join(DATA, f"stats_player_week_{yr}.csv"))]
+        for back_, (yr, rows_) in enumerate(zip(reversed(yrs_), reversed(hist_seasons))):
+            w_ = QB_RUSH_TD_DECAY ** back_
+            try:
+                tms_ = load_teams(yr)
+            except FileNotFoundError:
+                continue
+            for r in rows_:
+                if r["position"] != "QB" or r.get("season_type", "REG") != "REG" or num(r["attempts"]) < 15:
+                    continue
+                t_ = tms_.get((r["team"], int(r["week"])))
+                ra_ = num(t_["rush_att"]) if t_ else 0.0
+                if ra_ <= 0:
+                    continue
+                o_ = _QB_OWN.setdefault(r["player_id"], [0.0, 0.0, 0.0])
+                o_[0] += w_ * min(num(r["carries"]) / ra_, 1.0); o_[1] += w_; o_[2] += w_ * num(r["carries"])
     bt_qbr = qb_rush_hist(cur_rows, hist_seasons)
     bt_qbp = qb_pass_hist(cur_rows, hist_seasons)
     if QB_YPC_HEALTHY:

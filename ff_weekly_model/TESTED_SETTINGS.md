@@ -1977,3 +1977,67 @@ QB yds minus team rec yds stays -0.5 avg, ~2 yds typical, as before). vs cur22 (
 qs week by week: 2024 mixed +-.005 (wk13 +.008); 2025 mixed; 2026 wk2 -.010, wk9 -.007, wk11 -.005, wk13 -.005, wk12 +.009.
 
 2026-12-08 ADOPTED (Joe: "yes turn it on"): QB_SCRIPT_ATT / QB_SCRIPT_YDS at the pooled b above; QB_SCRIPT_REC off.
+
+## 2026-12-09 JOE'S WEEK-14 ODDITIES -- five fixes + combinations (all FAIL, all off)
+Joe: Lions high, Ward low / Pollard high, Chase Brown + Woody Marks TD rates, Coleman targets with Harvey back,
+Richardson / Shedeur carries, Charbonnet TDs. Baseline c23 = current code on refreshed inputs (Dec 9 measured-rain
+history). ALL / QB / RB RMSE change, 2024 / 2025 / 2026 (negative = better):
+1. TEAM_TD_SPLIT_K (team's own pass-TD share this season) re-test:
+   10 +.0081/+.0201/+.0017 (QB +.039/+.064/-.026, RB +.005/+.027/+.026); 20 +.0053/+.0132/-.0009 (QB +.025/+.044/
+   -.024, RB +.003/+.017/+.015); 40 +.0025/+.0080/-.0013. Pass TD RMSE worse every season (20: +.005/+.015/+.002),
+   RB rush TD worse every season. FAILS again -- a team's TD split this season does not carry to next week.
+2. TD_OWN_START RB carries cutoff 12 -> 10 / 8 / 6 (RB:5/N/120): 10 +.0006/+.0010/-.0006; 8 +.0003/+.0023/-.0015
+   (RB +.001/+.0085/-.0053); 6 .0000/+.0024/-.0022 (RB .0000/+.0086/-.0080). Week by week (6): 2026 better 6 of 8
+   weeks (wk9-13 every week), 2025 worse 10 of 13, 2024 5 better / 8 worse. Net tie, 2025 a clear loss. Live wk14
+   (6): Brown rush TD .32 -> .23 (10.9 -> 10.4), Marks .60 -> .56. 2026-only lean: re-test end of season.
+3. QB_OWN_PRIOR 3 (QB-rush anchor = starter's own share of team runs in his past starts): ALL -.0012/-.0009/+.0028
+   (QB -.0007/+.0014/+.0111). QB CARRIES clearly better every season (-.009/-.027/-.066), team carries -.002/-.006
+   in 2025-26 -- but QB points worse in 2026 (5 better / 7 worse weeks; Daniel Jones carries 3.1 -> 3.9 vs 3.3 actual,
+   Cousins 2.9 -> 2.2 vs 2.7). Live wk14: Richardson 5.0 -> 7.5 car (12.4 -> 13.8), Taylor 15.1 -> 12.6 car (13.0 ->
+   11.7), Shedeur 4.7 -> 5.0 (his 2025 starts were 2.6 a game). FAILS on points; stat line better -- Joe's call.
+   + QB_TRIM_OWN_EXEMPT 6 (own-history runners skip QB_CARRY_TRIM): -.0045/+.0022/+.0049, QB carries WORSE 2024-25
+   (+.061/+.067) -- the trim is right on average even for real runners (they get 1-2 too many carries untrimmed).
+   + QB_CARRY_TRIM off: -.0049/+.0023/+.0048, same story. FAIL.
+4. EXLIST_MATES (exception-list misses from weeks a key same-position teammate, now active, was out don't count):
+   .25 -.0007/+.0014/+.0020, .40 +.0019/+.0006/+.0006. Targets -.001/.000/-.002, rec yds -.004/+.010/-.002. FAILS.
+   Live wk14 (.25): Coleman, DeVonta Smith, Tank Dell drop off the list; Coleman 4.5 -> 3.6 targets.
+5. QB_SCRIPT_REC 2 (targets only follow the QB attempts change) / 3 (+ catches): +.0018/+.0009/+.0024 / +.0022/
+   +.0013/+.0018 (points move through the exception list's replay); TARGETS WORSE +.006/-.001/+.005. FAILS -- the
+   receivers' target totals are closer to actual than the attempts-matched version, so leave targets > attempts.
+COMBINATIONS: all five (tds20 + own6 + qbo + exm25 + rec2) +.0033/+.0176/+.0001; own6 + qbo -.0012/+.0014/+.0006;
+own6 + qbo + exm25 -.0018/+.0029/+.0024; tds40 + own6 + qbo +.0016/+.0088/-.0014; all five + trim exempt -.0003/
++.0204/+.0019. None passes; no combination beats its parts (the TD split drives the 2025 loss in every one).
+### Follow-ups (2026-12-09, Joe: "the actual stats should prob match... figure out what actually makes it worse"; "sure test the QB goal-line role")
+QB_OWN_PRIOR -- why points got worse while QB carries got better: split by component, 2026 QB points +.0111 = rush yds
++.0073, rush TD +.0039, passing -.0008, even though QB rush yds RMSE improved -.275 and rush TD -.001. The carries move
+lands on QBs whose OTHER numbers were off: when the rule LOWERS carries it is spot on (2.5 vs 2.7 actual 2024, 2.8 vs
+2.9 2025, 3.0 vs 2.8 2026); when it RAISES them it overshoots (7.3 vs 5.9 2025, 5.2 vs 4.7 2026) and those 2026 QBs'
+passing was already +0.72 pts high. Biggest 2026 losses: Daniel Jones (pass TD proj 1.27 vs 0.50 actual), Cousins
+(pass yds 234 vs 286 -- his carries cut correctly, total falls further below), Lamar's 4 hurt games (6.7 car vs 3.0).
+  QB_OWN_PRIOR_W .5 (half own, half team): -.0009/-.0008/+.0011 (QB -.0016/-.0005/+.0040); EVERY stat better: QB
+    carries -.020/-.026/-.049, RB carries -.006/-.004/-.001, RB rush yds -.010/-.005/-.003, team carries -.001/-.001/
+    -.004. Weeks: 2024 11 better/3 worse, 2025 9/7, 2026 3/8. Net points -.0006 but 2026 worse -- Joe's call (stats).
+    Live wk14: Richardson 5.0 -> 6.4 car (12.4 -> 13.2), Taylor 15.1 -> 13.9 car (13.0 -> 12.3).
+  QB_OWN_PRIOR_DOWN (own only when lower): +.0005/-.0008/+.0012 FAIL.  W .5 + DOWN not run.
+QB_RTD_CUR (unproven QB, this season's rush-TD rate, min carries / x league / K): 20/1.5/40 -.0007/+.0003/-.0003
+  (QB -.0085/+.0008/-.0015, RB +.0030/+.0019/-.0006 -- TDs come out of the backs); QB rush TD RMSE -.003/.000/.000;
+  weeks 2024 8 better/6 worse, 2025 7/7, 2026 7/1. PASSES (net gain, 2025 flat, 2026 better).
+  20/1.5/80 -.0005/+.0001/-.0001; 15/2/40 -.0001/+.0002/-.0002; 25/1.5/20 -.0008/+.0002/-.0003 (QB 2025 +.0019).
+  Live wk14 (20/1.5/40): Ward rush TD .13 -> .23 (15.3 -> 15.7), Burrow .11 -> .18, Pollard .93 -> .89; Winston (NYG
+  backup this week) .08 -> .14. Small because the rate is per carry and Ward is projected for 2.8 carries.
+  QB_OWN_PRIOR 3 + DOWN + QB_RTD_CUR 20/1.5/40: -.0002/-.0005/+.0009 FAIL.
+SEA goal line (Joe on Barner): inside the 5 in 2026 -- carries Wilson 7, Barner 6, Charbonnet 6, Holani 5; TDs from
+  there Barner 4, Charbonnet 2. Model: Barner 0.8 carries, 0.03 rush TD (TE league rate; RZ concentration capped x4
+  then ^0.5). No sheet call for TDs exists.
+
+### ADOPTED 2026-12-09: QB_RTD_CUR = (20, 1.5, 40) (Joe: "i'm good with the qb goal-line rule")
+vs c23 ALL -.0007/+.0003/-.0003 (QB -.0085/+.0008/-.0015); weeks better/worse 2024 8/6, 2025 7/7, 2026 7/1.
+Live wk14: Ward rush TD .13 -> .23 (15.3 -> 15.7), Burrow .11 -> .18, Winston .08 -> .14, Pollard .93 -> .89.
+Winston's backup goal-line package (4 rush TDs on 2-4 carries a game, wks 7-13) is still mostly missed -- a
+per-carry rate can't see a goal-line-only role; a rushing-TD sheet call would (not built).
+
+### FIX 2026-12-09: a Teams-tab plays call is no longer re-scaled by the game total (live only)
+MIN plays 61 (Joe) came out 59.0 after PLAYS_TOTAL_W's low-total cut (39.5 total). Joe's number already is the
+game's plays, so teams with a plays call skip that cut. Backtests never read the sheet -> unaffected.
+Cousins wk14 with Joe's MIN row (pass rate 58, plays 61, QB own .75): 30.0 att / 201 yds / 14.4 -> 32.9 / 229 / 15.4.
+Trace: PROJ_TEAM=MIN prints a team's plays / pass rate / dropbacks / sacks / attempts.
