@@ -22,6 +22,7 @@ import datetime
 import fnmatch
 import json
 import os
+import subprocess
 import shutil
 import sys
 import urllib.request
@@ -99,6 +100,40 @@ def copy_tree(src_base, dst_base, rels):
     return n
 
 
+def etr_merged(ed):
+    """{"2026-wk14": csv text} from every upload for a week in private/etr (2026-12-09, Joe: Jets / LV missing --
+    a second, LV-only upload under the same name had replaced the full file). Files whose names START with the
+    week ("2026-wk14.csv", "2026-wk14-LV.csv", "2026-wk14 late.csv") are merged; a player in a later-named file
+    replaces his row from an earlier one."""
+    import csv, io, re
+    groups = {}
+    for f in sorted(os.listdir(ed)):
+        m = re.match(r"(\d{4}-wk\d{2})", f)
+        if m and f.lower().endswith(".csv"):
+            groups.setdefault(m.group(1), []).append(f)
+    def _when(f):                     # the upload's commit time (the laptop clone has history; the cloud's may not)
+        try:
+            return int(subprocess.run(["git", "-C", ed, "log", "-1", "--format=%ct", "--", f], capture_output=True,
+                                      text=True, timeout=20).stdout.strip() or 0)
+        except Exception:
+            return 0
+    out = {}
+    for wk, files in groups.items():
+        rows, cols = {}, None
+        for f in sorted(files, key=lambda x: (_when(x), len(x), x)):  # oldest upload first, the newest wins
+            with open(os.path.join(ed, f), newline="", encoding="utf-8-sig") as fh:
+                rd = csv.DictReader(fh)
+                cols = cols or rd.fieldnames
+                for r in rd:
+                    rows[((r.get("Player") or "").strip(), (r.get("Team") or "").strip())] = r
+        buf = io.StringIO()
+        w = csv.DictWriter(buf, fieldnames=cols, extrasaction="ignore", quoting=csv.QUOTE_ALL)
+        w.writeheader()
+        w.writerows(rows.values())
+        out[wk] = buf.getvalue()
+    return out
+
+
 def restore(private):
     st = os.path.join(private, "state")
     n = copy_tree(st, ROOT, state_files(st)) if os.path.isdir(st) else 0
@@ -106,12 +141,12 @@ def restore(private):
     # ETR uploads: private/etr/<yr>-wk<NN>.csv -> ff_weekly_proj/weekly/<yr>-wk<NN>/etr.csv
     ed = os.path.join(private, "etr")
     if os.path.isdir(ed):
-        for f in sorted(os.listdir(ed)):
-            if f.endswith(".csv"):
-                dst = os.path.join(ROOT, "ff_weekly_proj", "weekly", f[:-4], "etr.csv")
-                os.makedirs(os.path.dirname(dst), exist_ok=True)
-                shutil.copy2(os.path.join(ed, f), dst)
-                print(f"  ETR: {f} -> ff_weekly_proj/weekly/{f[:-4]}/etr.csv")
+        for wk, txt in etr_merged(ed).items():
+            dst = os.path.join(ROOT, "ff_weekly_proj", "weekly", wk, "etr.csv")
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "w", newline="", encoding="utf-8") as fh:
+                fh.write(txt)
+            print(f"  ETR: {wk} ({txt.count(chr(10)) - 1} players) -> ff_weekly_proj/weekly/{wk}/etr.csv")
 
 
 def save(private):
@@ -198,6 +233,13 @@ def gate(private, force=None):
             return
     except Exception as e:
         print(f"  (calls check skipped: {type(e).__name__}: {str(e)[:100]})", file=sys.stderr)
+    try:
+        why = etr_changed(private)
+        if why:
+            print(f"{act} etr -- {why}")
+            return
+    except Exception as e:
+        print(f"  (ETR check skipped: {type(e).__name__}: {str(e)[:100]})", file=sys.stderr)
     last = max((v for k_, v in runs.items() if k_.startswith(("refresh", "lock"))), default="")
     if last and (now - datetime.datetime.strptime(last, "%Y-%m-%d %H:%M")).total_seconds() < NEWS_COOLDOWN * 60:
         print("skip")
@@ -214,6 +256,23 @@ def gate(private, force=None):
 
 NEWS_COOLDOWN = 20     # minutes between news-triggered refreshes
 NEWS_MIN_PTS = 2.0     # a status change matters for players projected this many half-PPR points
+
+
+def etr_changed(private):
+    """this week's ETR upload(s) in private/etr differ from the etr.csv the last run used -> description, else ''.
+    (2026-12-09, Joe: "ETR should update with whatever version is in the github private folder, as long as it
+    is newer than the last run")"""
+    ed = os.path.join(private, "etr")
+    if not os.path.isdir(ed):
+        return ""
+    y, w = week_now()
+    wk = f"{y}-wk{w:02d}"
+    txt = etr_merged(ed).get(wk)
+    if not txt:
+        return ""
+    used = os.path.join(private, "state", "ff_weekly_proj", "weekly", wk, "etr.csv")
+    old = open(used, encoding="utf-8").read() if os.path.exists(used) else None
+    return "" if old == txt else f"a new ETR upload for {wk} ({txt.count(chr(10)) - 1} players)"
 
 
 def calls_changed(private):

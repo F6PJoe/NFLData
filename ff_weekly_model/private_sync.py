@@ -97,14 +97,14 @@ def pull(quiet=False):
     # ETR uploaded to the private repo -> the week folder
     ed = os.path.join(CLONE, "etr")
     if os.path.isdir(ed):
-        for f in os.listdir(ed):
-            if f.endswith(".csv"):
-                dst = os.path.join(C.ROOT, "ff_weekly_proj", "weekly", f[:-4], "etr.csv")
-                if _h(dst) != _h(os.path.join(ed, f)):
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)
-                    with open(os.path.join(ed, f), "rb") as a, open(dst, "wb") as b:
-                        b.write(a.read())
-                    took.append(f"etr/{f}")
+        for wk, txt in C.etr_merged(ed).items():      # every upload for the week, merged (2026-12-09)
+            dst = os.path.join(C.ROOT, "ff_weekly_proj", "weekly", wk, "etr.csv")
+            old = open(dst, encoding="utf-8").read() if os.path.exists(dst) else None
+            if old != txt:
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                with open(dst, "w", newline="", encoding="utf-8") as fh:
+                    fh.write(txt)
+                took.append(f"etr/{wk}")
     json.dump(man, open(MANIFEST, "w"), indent=0, sort_keys=True)
     if not quiet or took or kept:
         print(f"  private repo: pulled {len(took)} file(s) from the cloud runs"

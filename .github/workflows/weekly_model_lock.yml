@@ -11,6 +11,7 @@ name: Weekly Model Lock
 #   refresh  -- once each morning (9:00-10:30 ET) in season: daily refresh + lock.py --no-freeze
 #   refresh  -- also whenever Joe's calls on the Google Sheet changed since the last run, and when ESPN's
 #               injury list shows a new / changed status for a projected player (news: 20 min apart at most)
+#               and when a new ETR upload for the week (private repo etr/) differs from the one last used
 #   skip     -- nothing due (most runs; ~40 s)
 # Joe's calls and every output live in the PRIVATE repo F6PJoe/NFLData-private (deploy key secret
 # PRIVATE_DEPLOY_KEY); this public repo only holds the code.
@@ -123,7 +124,7 @@ jobs:
 
       - name: Fresh site scrape before a lock   # 2026-11-28 Joe - more scrape times leading up to game time
         # first lock ("12 <kickoff>") and final lock only -- re-locks on calls / news skip the 3-minute scrape
-        if: steps.gate.outputs.what == 'lock' && !startsWith(steps.gate.outputs.key, 'calls') && !startsWith(steps.gate.outputs.key, 'news')
+        if: steps.gate.outputs.what == 'lock' && !startsWith(steps.gate.outputs.key, 'calls') && !startsWith(steps.gate.outputs.key, 'news') && !startsWith(steps.gate.outputs.key, 'etr')
         env:
           FTN_EMAIL:                    ${{ secrets.FTN_EMAIL }}
           FTN_PASSWORD:                 ${{ secrets.FTN_PASSWORD }}
