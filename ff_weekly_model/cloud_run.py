@@ -37,7 +37,9 @@ STATE_DIRS = ["ff_weekly_model/data", "ff_weekly_model/customer_sheets", "ff_wee
 STATE_GLOBS = ["ff_weekly_model/F6P Week * Review.xlsx", "ff_weekly_model/F6P Week * Projections vs Consensus.xlsx",
                "ff_utilization/data/utilization_weekly_*.csv"]
 # inside STATE_DIRS: bulky or re-downloadable -> never stored in the private repo
-SKIP = ["ff_weekly_model/data/participation*", "ff_weekly_model/data/espn_hist*", "ff_weekly_model/data/_backup*",
+# 2026-12-13: the FantasyPros IDP rankings file is built only on the laptop (Sabotage build); a pull put the
+# cloud's stale copy (pushed Thursday, before the bye-team fix) over the new one 1 minute after it was written
+SKIP = ["NFL_*_IDP_Weekly_Rankings.csv", "ff_weekly_model/data/participation*", "ff_weekly_model/data/espn_hist*", "ff_weekly_model/data/_backup*",
         "ff_weekly_model/data/nfl_inactives*", "ff_weekly_model/data/exlist_cache*",
         "ff_weekly_model/data/depth_charts_*", "ff_weekly_model/data/roster_*",
         "ff_weekly_model/data/stats_player_week_*", "ff_weekly_model/data/games.csv",
