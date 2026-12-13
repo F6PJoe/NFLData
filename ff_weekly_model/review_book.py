@@ -306,15 +306,28 @@ def team_splits(year, week):
         a = out.setdefault(r["team"], [0.0] * 6)
         for i, k in enumerate(("db_trail", "plays_trail", "db_lead", "plays_lead", "db_tied", "plays_tied")):
             a[i] += _num(r.get(k)) or 0.0
-    spread = {}
+    spread, total = {}, {}
     for r in _read_csv(os.path.join(DATA, "games.csv")):
         if r.get("season") == str(year) and r.get("game_type") == "REG" and r.get("spread_line") not in ("", None):
             s_ = _num(r["spread_line"]) or 0.0
             spread[(r["home_team"], int(r["week"]))] = s_
             spread[(r["away_team"], int(r["week"]))] = -s_
+            if r.get("total_line") not in ("", None):
+                total[(r["home_team"], int(r["week"]))] = total[(r["away_team"], int(r["week"]))] = _num(r["total_line"])
     fav = {}
+    plays = {}      # (team, key) -> [plays]: all / fav / dog / lo / mid / hi (Joe 2026-12-13: plays averages + splits)
     for r in _read_csv(os.path.join(DATA, f"team_weekly_{year}.csv")):
         wk = int(r["week"])
+        if wk < week and _num(r.get("plays")):
+            pl_ = _num(r["plays"])
+            plays.setdefault((r["team"], "all"), []).append((wk, pl_))
+            if (r["team"], wk) in spread:
+                sp_ = spread[(r["team"], wk)]
+                if sp_:
+                    plays.setdefault((r["team"], "fav" if sp_ > 0 else "dog"), []).append((wk, pl_))
+            t_ = total.get((r["team"], wk))
+            if t_:
+                plays.setdefault((r["team"], "lo" if t_ < 42 else "mid" if t_ < 47 else "hi"), []).append((wk, pl_))
         if wk >= week or (r["team"], wk) not in spread or not _num(r.get("plays")):
             continue
         key = "fav" if spread[(r["team"], wk)] > 0 else "dog" if spread[(r["team"], wk)] < 0 else None
@@ -328,6 +341,12 @@ def team_splits(year, week):
         res[t] = {"trail": pct(a[0], a[1]), "lead": pct(a[2], a[3]),
                   "fav": f"{round(100 * sum(g('fav')) / len(g('fav')))} ({len(g('fav'))})" if g("fav") else "",
                   "dog": f"{round(100 * sum(g('dog')) / len(g('dog')))} ({len(g('dog'))})" if g("dog") else ""}
+        for k_ in ("all", "fav", "dog", "lo", "mid", "hi"):
+            v_ = [x for _, x in plays.get((t, k_), [])]
+            res[t]["pl_" + k_] = (round(sum(v_) / len(v_), 1) if k_ == "all" else
+                                  f"{sum(v_) / len(v_):.0f} ({len(v_)})") if v_ else ""
+        l3_ = [x for _, x in sorted(plays.get((t, "all"), []))[-3:]]
+        res[t]["pl_l3"] = round(sum(l3_) / len(l3_), 1) if l3_ else ""
     return res
 
 
@@ -375,12 +394,15 @@ def write_teams(ws, year, week, order, games, now, sty):
              "Pass TD %: the share of the team's TDs that are PASSING TDs (75 = 75% passing) -- compare 'Season pass TD %' "
              "and 'Model pass TD %'; it is final, and the running backs / receivers split their side as before. "
              "Splits this season: pass rate while TRAILING / LEADING (score at the snap); average game pass rate "
-             "as FAVOURITE / UNDERDOG (games in brackets).")
+             "as FAVOURITE / UNDERDOG (games in brackets). PLAYS this season: average, last 3 games, as favourite / "
+             "underdog, and by the game's Vegas total (under 42 / 42-46.5 / 47+), games in brackets.")
     for i, t in enumerate(lines):
         ws.cell(2 + i, 1, t).font = BF
     hdr = ["Team", "Opp", "Pass rate", "Plays", "QB run share", "QB own passing", "Pass TD %", "Wind (mph)", "Rain (mm)",
            "Note", "Forecast (wind / rain)", "Season pass rate", "Model pass rate", "Season pass TD %", "Model pass TD %",
-           "Trailing", "Leading", "As favorite", "As underdog", "Model plays", "Model pass att", "Model runs", "Locked"]
+           "Trailing", "Leading", "As favorite", "As underdog", "Plays (season)", "Plays last 3", "Plays as fav",
+           "Plays as dog", "Plays total <42", "Plays total 42-46.5", "Plays total 47+", "Model plays", "Model pass att",
+           "Model runs", "Locked"]
     HR = 6
     for j, h in enumerate(hdr, 1):
         c = ws.cell(HR, j, h)
@@ -414,6 +436,8 @@ def write_teams(ws, year, week, order, games, now, sty):
             if v_.get("pass_td") and _num(v_.get("pass_td")) + _num(v_.get("rush_td")) else None,
             (splits.get(tm) or {}).get("trail"), (splits.get(tm) or {}).get("lead"),
             (splits.get(tm) or {}).get("fav", ""), (splits.get(tm) or {}).get("dog", ""),
+            *[(splits.get(tm) or {}).get(k_, "") for k_ in ("pl_all", "pl_l3", "pl_fav", "pl_dog", "pl_lo", "pl_mid",
+                                                             "pl_hi")],
             round(_num(v_.get("plays")), 1) if v_.get("plays") else None,
             round(_num(v_.get("qb_pass_att")) or _num(v_.get("pass_att")), 1) if v_.get("pass_att") else None,
             round(_num(v_.get("nonqb_rush")) + _num(v_.get("qb_rush")), 1) if v_.get("plays") else None,
@@ -425,8 +449,10 @@ def write_teams(ws, year, week, order, games, now, sty):
                 c.fill = LOCK
             elif hdr[j - 1] in [n for n, _ in TEAM_INPUTS]:
                 c.fill, c.border = INPUT, BOX
-    for col, wd in zip("ABCDEFGHIJKLMNOPQRSTUVW", (7, 6, 10, 8, 11, 13, 10, 10, 10, 50, 16, 11, 11, 11, 11, 9, 9, 11, 11,
-                                                    10, 11, 10, 7)):
+    from openpyxl.utils import get_column_letter
+    for i_, wd in enumerate((7, 6, 10, 8, 11, 13, 10, 10, 10, 50, 16, 11, 11, 11, 11, 9, 9, 11, 11,
+                             10, 10, 10, 10, 10, 11, 10, 10, 11, 10, 7), 1):
+        col = get_column_letter(i_)
         ws.column_dimensions[col].width = wd
     ws.freeze_panes = ws.cell(HR + 1, 2)
     ws.sheet_properties.tabColor = "375623"
