@@ -6724,6 +6724,21 @@ def main():
         # RB / WR yards per carry from the sheet (2026-12-06, Joe on Jacobs back from the finger: "is there a
         # number that would get his projection up"). The "QB yds/carry" cell on a non-QB row sets his rushing
         # yards = projected carries x that number, applied last so nothing rescales it. Carries and TDs untouched.
+        # RB CARRIES from the sheet (2026-12-13, Joe: "new orleans etienne 13 carries is not getting picked up"): the
+        # "QB carries" cell on an RB row sets his carries; his rushing yards / TDs / fumbles scale with them, and the
+        # difference comes out of (or goes back to) the team's other backs, so the team's carries stay the same.
+        for pid_, n_ in _QB_RUSH.items():
+            if pid_ not in proj or pos.get(pid_) != "RB" or proj[pid_].get("rush_att", 0.0) <= 0:
+                continue
+            v_ = proj[pid_]; c_ = v_["rush_att"]; f_ = n_ / c_
+            mates_ = [q for q in proj if q != pid_ and active.get(q) == active.get(pid_) and pos.get(q) == "RB"
+                      and q not in _QB_RUSH and proj[q].get("rush_att", 0.0) > 0]
+            tot_ = sum(proj[q]["rush_att"] for q in mates_)
+            g_ = max(tot_ - (n_ - c_), 0.0) / tot_ if tot_ else 1.0
+            for q, k in [(pid_, f_)] + [(q, g_) for q in mates_]:
+                for s_ in ("rush_att", "rush_yds", "rush_td"):
+                    proj[q][s_] = proj[q].get(s_, 0.0) * k
+            print(f"  RB CARRIES (sheet): {name.get(pid_, pid_)} {c_:.1f} -> {n_:g}; other backs x{g_:.2f}")
         # WR / TE (2026-12-10, Joe: "does the yards per work for WR too? I want it to be yards per reception"):
         # the same cell is YARDS PER CATCH -- receiving yards = projected catches x that number. Catches, targets
         # and TDs untouched.

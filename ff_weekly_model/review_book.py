@@ -718,8 +718,9 @@ HEADER_TIPS = {   # hover notes on the fill-in headers
                  "Blank = the model's order. Full list: Key tab.",
     "Call": "Plays or not, and how much: OUT, PLAY, FULL, SPLIT, EVEN, START, LIMITED, "
             "a % like 80, '85 only', 'chance 50'. Full list: Key tab.",
-    "QB carries": "QBs only. How many times he RUNS the ball -- e.g. 6. "
-                  "Blank = the model's. Extra carries come out of his running backs.",
+    "QB carries": "QB: how many times he RUNS the ball -- e.g. 6; extra carries come out of his running backs. "
+                  "RB: his carries -- e.g. 13; the difference comes out of (or goes back to) the other backs. "
+                  "Blank = the model's.",
     "QB yds/carry": "QB / RB: his rushing YARDS PER CARRY -- e.g. 7. WR / TE: his YARDS PER CATCH -- e.g. 13. "
                     "Blank = the model's. Does not change how often he runs or catches, or his TDs.",
     "QB pass TDs": "QBs only. His PASSING TDs -- e.g. 1.5. Blank = the model's. The change goes to his "
@@ -735,7 +736,7 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "RB1 on the backup when the starter is out"),
     ("Call", "a word or number from the CALLS list below",
      "Whether he plays, and how much of his usual work he gets.", "OUT  /  80  /  START"),
-    ("QB carries", "a number -- QB rows only",
+    ("QB carries", "a number -- QB or RB rows",
      "How many times he RUNS the ball. Extra carries come out of his running backs (fewer go back to them). "
      "His rushing TDs follow his carries. His passing does not change. Blank = the model's number.",
      "6  =  six runs"),
@@ -1155,7 +1156,8 @@ def build(year, week, run_model=True):
                         if call and not read_review.parse_decision(call)[2]:
                             problems.append((tm, vals["Player"], f"call '{call}' not understood -- treated as PLAY"))
                         for name, x in (("QB carries", rush), ("QB yds/carry", ypc), ("QB pass TDs", ptd), ("QB passing %", ppct)):
-                            if x and g != "QB" and not (name == "QB yds/carry" and g in ("RB", "WR", "TE")):
+                            if x and g != "QB" and not (name == "QB yds/carry" and g in ("RB", "WR", "TE")) \
+                                    and not (name == "QB carries" and g == "RB"):
                                 problems.append((tm, vals["Player"], f"{name} {x} on a {g} -- QBs only, ignored"))
                             elif x and read_review.rush_number(x) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' is not a number -- ignored"))
