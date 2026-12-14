@@ -16,6 +16,11 @@ top of `project.py`. Each one has a note above it saying what it does, when it w
 and who decided. `TESTED_SETTINGS.md` is the full record of every test, passed or failed. Read it
 before proposing a test, because a lot has been tried.
 
+"Every version" in a run means the main model plus side versions run beside it for comparison only
+(`project.py --version epa | noqbtd | wrpull`), and the model-only run (`--ignore-sheet`, written as
+`_nocalls`). The main version is the one that's published. Don't add new versions or a second model;
+new ideas go in as switches on the main model.
+
 ## How a week runs
 1. **Calls.** Joe makes calls on the calls Google Sheet, which mirrors `F6P Week N Review.xlsx`:
    - team tabs with role and call dropdowns;
@@ -75,7 +80,25 @@ Debug env vars for a live run:
   per-position rule search, chosen on 2024-25, made 2026 worse on every track. Rules adopted mainly for
   2026 are listed in the constants' notes so they can be re-tested.
 
+## Which source wins (calls vs. automatic feeds)
+- **Joe's call wins** over news and depth charts. Late news never overrides a START call.
+- **Availability is automatic, only toward OUT.** Official game-day inactives and a new Sleeper "Out"
+  switch a player off. `late_news.py` only ever switches players OFF. ESPN's IR or suspension list sets
+  OUT ("auto (ESPN)") but never over a START. Questionable / Doubtful players are flagged, not changed.
+- **Workload stays Joe's.** "He'll play" keeps the existing workload call. Feeds change availability,
+  never a workload number.
+- `data/team_moves_<yr>.csv` (trades) is a fact, not a call, so it applies in the model-only run too.
+  `data/watch_list.csv` suggestions are never entered without Joe.
+
+## Late season (weeks 15-18)
+Resting starters, eliminated teams and early hooks are handled with Joe's calls (OUT / a number). The
+model doesn't predict them, and backtests grade those weeks like any other. Flag a locked-seed or
+eliminated team's starters on the sheet. No automatic rule unless Joe asks for one.
+
 ## Standing rules
+- **Keep changes scoped.** Change only what was asked (a constant, a switch, one function). No
+  refactors or cleanups nobody asked for in `project.py`, `rerun.py`, `lock.py`, `cloud_run.py` or
+  `private_sync.py`. The pipeline runs locks unattended.
 - **Never commit** `.env.txt` or `.env` (keys), Joe's review / comparison workbooks, or `customer_sheets/`
   (private state belongs in the private repo).
 - In the FF_ADP repo, **`git add` specific paths only.** Joe has unrelated uncommitted work in
