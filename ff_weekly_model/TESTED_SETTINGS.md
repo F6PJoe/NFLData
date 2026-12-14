@@ -2175,3 +2175,28 @@ live and backtest (2025, 2026 dumps cmp-identical). rerun.py --quick / "Quick pr
 (was QB carries; QB + RB rows), "Set targets" (new; RB / WR / TE -- teammates' targets, catches, yards and TDs
 re-scaled so team totals and the QB's line stay put), "Yds per carry / catch" (was QB yds/carry). Tested live wk14
 on a copy: Kraft 5.8 -> 8 targets, GB teammates x0.93, team targets / yards / TDs and Love's line unchanged.
+
+## Starting-RB TDs (2026-12-14, Joe's TD review: published wks 9-14 starting backs 0.65 vs 0.73 actual)
+Backtest RB1-12 (by projection) TDs vs actual: .748/.775, .809/.814, .854/.896 -- low a little, all 3 seasons.
+CAR_TD_EXP (rush-TD weight x carry share^(e-1)) and RZ_EXP vs c27, ALL (RB):
+  CAR_TD_EXP 1.2  -.0007/+.0011/-.0004 (RB -.0029/+.0033/-.0006, rank -4.8/+3.0/+3.6) -- even (net .0000); RB1-12
+                  TDs .770/.770, .839/.814, .881/.903. Not adopted (tie; 2026 inside +-.001).
+  CAR_TD_EXP 1.4  -.0005/+.0032/+.0002 (RB 2025 +.0097) FAILS
+  RZ_EXP .75      +.0003/-.0005/+.0032 FAILS;  RZ_EXP 1.0  +.0044/+.0022/+.0115 FAILS
+TD_OWN_START RB carries cutoff (Joe: Woody Marks wk14 0.53 rush TDs -- 2 TDs on 124 car, 11.3 a game, just under the
+12 cutoff, so his own rate was ignored): vs c27 ALL (RB)
+  RB 5/8/120    +.0005/+.0042/-.0033 (RB +.0013/+.0144/-.0108)  FAILS (2025)
+  RB 5/10/120   +.0007/+.0020/-.0018 (RB +.0023/+.0068/-.0060)  FAILS
+  RB 5/10/60    +.0016/+.0027/-.0025 (RB +.0052/+.0090/-.0084)  FAILS
+A back's own TD rate carried forward in 2026, not in 2024-25 -- another 2026-only signal. Cutoff stays 12.
+
+## Receiving TDs per CATCH (2026-12-14, Joe: "TD rate per completion" instead of per target) -- FAILS
+REC_TD_OWN_PER "catch", REC_TD_OWN_K (catches) vs c27, ALL (position):
+  WR 200   +.0107/+.0076/+.0053 (WR +.0224/+.0184/+.0126)     TE 200  -.0059/+.0060/+.0065 (TE -.0252/+.0400/+.0160)
+  RB 200   +.0012/+.0008/-.0010 (RB +.0005/+.0022/-.0050)     all 600 +.0015/+.0038/+.0041
+## Where TD error comes from (c27 dumps, RB/WR/TE projected 0.2+ TDs, rushing + receiving TDs per player-game)
+  model .623/.623/.608 | team's actual total TDs known (model split) .575/.574/.565 | team's actual rush AND pass TDs
+  known .519/.517/.495 | if every projection were the true average (coin-flip floor) ~.45. Team skill TDs/game proj
+  2.17/2.25/2.21 vs actual 2.21/2.23/2.23; rush share proj .31/.33/.33 vs .33/.33/.34 -- totals and split right on
+  average; the game-to-game miss is which team / side scored, not knowable before kickoff.
+## Set TDs cell (review sheet, RB / WR / TE) -- built 2026-12-14 (Joe: "give me the TD cell")

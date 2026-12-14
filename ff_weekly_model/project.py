@@ -398,6 +398,10 @@ EFF_TOTAL_W = None
 # noisy even with roles known -- but the same sign in all three seasons.
 # Full strength / K 10 / last season at full weight were flat to worse.
 RZ_EXP = 0.5
+# CAR_TD_EXP (test, 2026-12-14, Joe on TD projections: starting backs ran low -- wks 9-14 published 0.65 vs 0.73
+# actual; backtest RB1-12 .748/.775, .809/.814, .854/.896): a back's rushing-TD weight x (his carry share)^(e-1),
+# so TDs lean toward the lead back beyond his carry share; renormalised, the team's rush TDs are unchanged. None = off.
+CAR_TD_EXP = None
 K_RZ = 20.0
 RZ_HIST_W = 0.5
 # RZ_HL (test, 2026-12-02): this season's red-zone role weeks weighted by recency, half-life in games. None = alike.
@@ -640,6 +644,10 @@ REC_TD_POS_EXP = 1.0
 # and none moved us toward consensus / FTN (WR 300: WR stars +.06 / +.08 further).
 REC_TD_OWN_K = None
 REC_TD_OWN_HIST_W = 1.0
+# REC_TD_OWN_PER (test, 2026-12-14, Joe: "for receiving TD (RB/WR/TE) TD rate per completion"): "catch" = his own
+# receiving TDs per CATCH vs the position's TDs per catch, shrunk by K catches (REC_TD_OWN_K then counts catches).
+# None / "target" = per target (the version tested 2026-11-05).
+REC_TD_OWN_PER = None
 # STARTERS' OWN TD RATE (test, 2026-12-05, Joe: "a TD rule that we should test on starters only ... carry their TD
 # rate this season more, maybe also only after a certain number of games" -- earlier own-rate tests included
 # low-usage players whose rate is noise). {pos: (min games, min usage a game, K)}: with min games THIS season at
@@ -1184,6 +1192,7 @@ _KNEEL_YDS_G = 0.0  # KNEELS_OUT: league kneel yards per team game (last season)
 _QB_YPC_CALL = {}  # pid -> yards per carry, a QB's "ypc 6.5" call on the review sheet
 _QB_RUSH = {}      # pid -> rushing attempts, a QB's "rush 6.5" call on the review sheet
 _TGT_CALL = {}     # pid -> targets, an RB / WR / TE's "Set targets" cell on the review sheet (2026-12-14)
+_TD_CALL = {}      # pid -> total TDs (rush + rec), an RB / WR / TE's "Set TDs" cell (2026-12-14)
 _QB_PPCT = {}      # pid -> passing yards + TDs multiplier, a QB's "QB passing %" cell (2026-12-02)
 _QB_PTD = {}       # pid -> passing TDs, a QB's "QB pass TDs" cell on the review sheet (2026-11-25)
 _WH_FORCE = {}     # pid -> "FULL" (force the workhorse return) / "SPLIT" (no workhorse return), review sheet
@@ -5239,17 +5248,22 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if REC_TD_POS_EXP:
             tdw_t[pid] *= eff[pos[pid]].get("tdpt", 0.0) ** REC_TD_POS_EXP
         if REC_TD_OWN_K and pos[pid] in REC_TD_OWN_K:
+            per_c_ = REC_TD_OWN_PER == "catch"
             lg_t = eff[pos[pid]].get("tdpt", 0.0)
+            if per_c_:
+                lg_t = lg_t / eff[pos[pid]]["catch"] if eff[pos[pid]].get("catch") else 0.0
             t_ = d_ = 0.0
             for wk, c in (player_eff.get(pid) or {}).items():
                 if wk < week:                  # week 0 = last season
                     w_ = REC_TD_OWN_HIST_W if wk == 0 else 1.0
-                    t_ += c["tgt"] * w_; d_ += c["rec_td"] * w_
+                    t_ += (c.get("rec", 0.0) if per_c_ else c["tgt"]) * w_; d_ += c["rec_td"] * w_
             if t_ and lg_t:
                 tdw_t[pid] *= blend(d_ / t_, t_, lg_t, REC_TD_OWN_K[pos[pid]]) / lg_t
         if tier_r and TIER_CAL_TD and pid in tier1:
             tdw_t[pid] *= tier_r["tdpt"]
         tdw_c[pid] = (cs / tot_c[tm] if tot_c[tm] else 0.0) * mc
+        if CAR_TD_EXP and pos[pid] == "RB" and tot_c[tm] and cs > 0:
+            tdw_c[pid] *= (cs / tot_c[tm]) ** (float(CAR_TD_EXP) - 1)
         if TD_OWN_START and pos[pid] in TD_OWN_START:
             mg_, mu_, k_ = TD_OWN_START[pos[pid]]
             gs_ = [c for wk, c in (player_eff.get(pid) or {}).items() if 0 < wk < week]
@@ -6447,6 +6461,9 @@ def main():
         for pid, y_ in _QB_YPC_CALL.items():
             print(f"  YPC: {pid} -- {y_:g} yards per carry (sheet)")
         globals()["_TGT_CALL"] = {} if args.ignore_sheet else read_review.load_tgt(args.year, args.week)
+        globals()["_TD_CALL"] = {} if args.ignore_sheet else read_review.load_tgt(args.year, args.week, "tds")
+        for pid, n_ in _TD_CALL.items():
+            print(f"  TDs: {pid} -- {n_:g} total TDs (sheet)")
         for pid, n_ in _TGT_CALL.items():
             print(f"  TARGETS: {pid} -- {n_:g} targets (sheet)")
         globals()["_QB_PPCT"] = {} if args.ignore_sheet else read_review.load_ppct(args.year, args.week)
@@ -6914,6 +6931,28 @@ def main():
                     proj[q][k] = proj[q].get(k, 0.0) * g_[k]
             print(f"  TARGETS (sheet): {name.get(pid_, pid_)} {t_:.1f} -> {n_:g}; teammates' targets "
                   f"x{g_['targets']:.2f}")
+        # TDs from the sheet (2026-12-14, Joe: "give me the TD cell"; Woody Marks wk14 0.53 rushing TDs on 2 all
+        # season): the "Set TDs" cell on an RB / WR / TE row sets his rushing + receiving TDs, split as the model split
+        # them (all rushing for a back with none projected, all receiving for a WR / TE). Teammates absorb the change
+        # so the team's TDs stay put: his rushing part from the team's other backs, his receiving part from the
+        # other backs / receivers / tight ends -- the QB's passing TDs still add up. Volume and yards untouched.
+        for pid_, n_ in _TD_CALL.items():
+            if pid_ not in proj or pos.get(pid_) not in ("RB", "WR", "TE"):
+                continue
+            v_ = proj[pid_]; r0_, c0_ = v_.get("rush_td", 0.0), v_.get("rec_td", 0.0)
+            if r0_ + c0_ > 0:
+                r1_, c1_ = n_ * r0_ / (r0_ + c0_), n_ * c0_ / (r0_ + c0_)
+            else:
+                r1_, c1_ = (n_, 0.0) if pos.get(pid_) == "RB" else (0.0, n_)
+            for k_, d_, grp_ in (("rush_td", r1_ - r0_, ("RB",)), ("rec_td", c1_ - c0_, ("RB", "WR", "TE"))):
+                mates_ = [q for q in proj if q != pid_ and active.get(q) == active.get(pid_) and pos.get(q) in grp_
+                          and q not in _TD_CALL and proj[q].get(k_, 0.0) > 0]
+                m_ = sum(proj[q][k_] for q in mates_)
+                g_ = max(m_ - d_, 0.0) / m_ if m_ else 1.0
+                for q in mates_:
+                    proj[q][k_] *= g_
+            v_["rush_td"], v_["rec_td"] = r1_, c1_
+            print(f"  TDs (sheet): {name.get(pid_, pid_)} {r0_ + c0_:.2f} -> {n_:g} (rush {r1_:.2f}, rec {c1_:.2f})")
         # WR / TE (2026-12-10, Joe: "does the yards per work for WR too? I want it to be yards per reception"):
         # the same cell is YARDS PER CATCH -- receiving yards = projected catches x that number. Catches, targets
         # and TDs untouched.

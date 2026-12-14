@@ -275,16 +275,23 @@ def load_rush(year, week, parse=None):
     return out
 
 
-def load_tgt(year, week):
+def load_tgt(year, week, col="tgt"):
     """player_id -> his targets, from the sheet's `tgt` column -- the review workbook's Set targets cell
-    (2026-12-14, Joe: move the passing work without the rushing work)."""
+    (2026-12-14, Joe: move the passing work without the rushing work). col="tds": his Set TDs cell."""
     path = os.path.join(DATA, f"review_{year}_wk{week:02d}.csv")
     out = {}
     if not os.path.exists(path):
         return out
     with open(path, newline="", encoding="utf-8-sig") as fh:
         for r in csv.DictReader(fh):
-            n = rush_number(r.get("tgt"))
+            n = rush_number(r.get(col))
+            if col == "tds":                  # ".3" must read as 0.3, not 3
+                try:
+                    n = float(str(r.get(col) or "").strip())
+                except ValueError:
+                    n = None
+                if n is not None and not 0 <= n <= 4:
+                    n = None
             pid = (r.get("player_id") or "").strip()
             if not pid:
                 pid = _ids_by_name(year).get(((r.get("player") or "").strip().lower(), (r.get("team") or "").strip()))
