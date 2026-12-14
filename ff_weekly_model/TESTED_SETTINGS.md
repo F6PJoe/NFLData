@@ -2128,3 +2128,15 @@ PASS_RECON_PART (each side only part way to the blended QB / receivers figure) -
   .50  +.0017/+.0004/-.0008 (QB +.0008/+.0095/+.0005, rank -16.5/+5.9/-12.0)
   .25  +.0025/+.0026/-.0002 (QB -.0011/+.0228/+.0072, rank -16.4/+7.5/-12.1)
   WR/TE a little better in 2025-26, worse 2024; QB rank worse every step looser. Exact match stays.
+
+## Player props vs our projections (2026-12-14, Joe: "lets see what props do ... more so than just QB")
+Saved Odds API pulls (free key), 2026 wks 9/11/12/13, latest snapshot per game, median line across books,
+1106 player-games (props only exist for relevant players). Prop line x out-of-week mean scale; anytime TD
+-> -ln(1-p); pass TD O/U -> Poisson mean. Stat error, ours (locked, with calls) -> prop:
+  QB pass yds 73.1 -> 70.8 (ours avg 219, prop 226, actual 226; prop closer 67/108)   pass TD 1.07 -> 1.10
+  rush yds 26.3 -> 26.3   catches 1.92 -> 1.89   rec yds 28.6 -> 28.8   TDs .47 = .47
+Points (blend only the priced stats, weights chosen on the other weeks): locked 5.469 -> 5.470 (QB 7.40 -> 7.43);
+model-only 5.547 -> 5.482 (QB 7.63 -> 7.46, RB 6.00 -> 5.84). Fixed blends on the locked set: QB pass yds 50%
+5.469 -> 5.470; yards + catches 50% 5.469 -> 5.460 (TE worse). => props carry the same news Joe's calls do;
+on top of the calls they add ~nothing in points. Only clear win: QB pass-yds stat (bias + error). No history
+for 2024-25 (historical odds = paid), so a props rule can only be judged on 2026 wks 9+. Not built.
