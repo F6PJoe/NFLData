@@ -3,6 +3,13 @@
 
     python rerun.py                       # this week
     python rerun.py --year 2026 --week 8
+    python rerun.py --quick               # QUICK PREVIEW ("Quick preview.bat")
+
+QUICK PREVIEW (2026-12-14, Joe: "is there a way to make it so I can see how my adjustments, say moving Jacobs
+to Full, will impact the projections faster"): copies the sheet's calls in, projects the main version only,
+keeps started games' locks and rebuilds the workbook / Google Sheet -- no fresh reports, no side versions or
+model-only run, no comparison / gap report / rankings / customer files, nothing pushed to the private repo.
+The "Model pts" column keeps the last full run's number. Run the full rerun when the calls are final.
 
 Joe, 2026-10-31: make the calls on the team tabs of "F6P Week N Review.xlsx",
 save and close it, then rerun ("Rerun projections.bat" runs this):
@@ -108,12 +115,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--year", type=int)
     ap.add_argument("--week", type=int)
+    ap.add_argument("--quick", action="store_true", help="quick preview: calls -> main projection -> workbook")
     args = ap.parse_args()
     y, w = (args.year, args.week) if args.year and args.week else this_week()
     import review_book
     import project
     book = review_book.book_path(y, w)
-    print(f"\n  rerunning week {w} projections ({datetime.datetime.now():%a %I:%M %p})\n")
+    print(f"\n  {'QUICK PREVIEW of' if args.quick else 'rerunning'} week {w} projections "
+          f"({datetime.datetime.now():%a %I:%M %p})\n")
     # the cloud locks (GitHub, cloud_run.py) may have run while the laptop was off: take their
     # state first; this run's calls and outputs go back up at the end (2026-11-24)
     try:
@@ -134,7 +143,7 @@ def main():
     ok = True
     import refresh_inputs
     now, last = refresh_inputs.now_et(), refresh_inputs.last_pulled()
-    kind = pull_needed(y, w, now, last)
+    kind = None if args.quick else pull_needed(y, w, now, last)
     if kind:
         print(f"  fresh reports: {'first rerun today' if kind == 'day' else 'game day, past 11:30 AM ET'}"
               f" (last pulled {last:%a %I:%M %p})" if last else "  fresh reports: never pulled")
@@ -161,6 +170,17 @@ def main():
         print()
     if kind and review_book.sync(y, w) is None:     # the late-news check may have edited the sheet
         sys.exit("  STOPPED: the workbook's calls could not be copied into the sheet (above)\n")
+    if args.quick:
+        ok = run("projections (current)", "project.py", "--year", ys, "--week", ws, "--live") and ok
+        ok = run("output checks", "check_projections.py", "--year", ys, "--week", ws, "--output-only") and ok
+        run("started games keep lock", "score_week.py", "--year", ys, "--week", ws, "--keep-started")
+        review_book.set_last_run("laptop QUICK PREVIEW", "OK -- main projections only; run the full rerun "
+                                 "when your calls are final" if ok else "finished with problems -- see the laptop window")
+        ok = run("review workbook", "review_book.py", "--year", ys, "--week", ws, "--no-model-run") and ok
+        print("\n  " + ("QUICK PREVIEW DONE -- the sheet's 'With calls' numbers are updated. Run the full "
+                        "'Rerun projections.bat' when your calls are final." if ok
+                        else "FINISHED WITH PROBLEMS -- see above.") + "\n")
+        sys.exit(0 if ok else 1)
     nocalls = os.path.join(HERE, "data", f"projections_{y}_wk{w:02d}_nocalls.csv")
     ok = run_parallel([(f"projections ({name})", ["project.py", "--year", ys, "--week", ws, "--live"]
                         + ([] if name == "current" else ["--version", name])) for name in project.VARIANTS]

@@ -35,6 +35,9 @@ new ideas go in as switches on the main model.
    - build the comparison workbook and gap report, rebuild the workbook;
    - push to the private repo.
    The workbook must be saved and closed first.
+   `Quick preview.bat` (`rerun.py --quick`) is the fast what-if: sync the calls, project the main version
+   only, keep started games' locks and rebuild the workbook / sheet. No fresh reports, side versions, comparison
+   files or private push. The full rerun is for when the calls are final.
 3. **Locks run in the cloud.** The GitHub Actions workflow `.github/workflows/weekly_model_lock.yml`
    calls `cloud_run.py gate` every 10 minutes (also triggered externally) and chooses lock / refresh / skip:
    - lock = `refresh_inputs.py` + `lock.py`, for a kickoff 55-85 min away;
@@ -49,6 +52,7 @@ new ideas go in as switches on the main model.
 ## Commands
 ```
 python rerun.py                                    # this week, after calls (what the .bat runs)
+python rerun.py --quick                            # QUICK PREVIEW (Quick preview.bat): calls -> main projection -> sheet, ~1 min
 python project.py --year 2026 --week 14 --live --ignore-sheet --out <file>   # model only, no calls
 python project.py --year 2025 --dump <file>.csv    # walk-forward backtest, one row per player-week
 python project.py --year 2025 --dump <file>.csv --set NAME=VALUE [--set ...]  # test a setting
@@ -116,6 +120,9 @@ eliminated team's starters on the sheet. No automatic rule unless Joe asks for o
   `data/review_*` / `data/team_adjust_*` file you write to, and restore it (check with `cmp`).
 
 ## Key data
+- `dccache.py` caches what's read from the ~85 MB `depth_charts_<yr>.csv` (keyed on the file's content, in the
+  system temp folder), which cut a projection run from ~100 s to ~16 s. Output is identical; `PROJ_NO_DC_CACHE=1`
+  turns it off.
 - `data/games.csv`: schedule and Vegas lines. Team TDs come from the implied totals.
 - `data/stats_player_week_<yr>.csv`, `injuries_<yr>.csv`, `depth_charts_<yr>.csv`, `epa_agg_<yr>.csv`
   (defensive matchups), weather, Sleeper and ESPN injuries. All refreshed by `refresh_inputs.py`.

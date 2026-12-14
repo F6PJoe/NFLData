@@ -28,6 +28,9 @@ import collections
 import csv
 import json
 import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from dccache import depth_cached as _depth_cached  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
@@ -119,6 +122,7 @@ def norm_name(s):
     return " ".join(parts)
 
 
+@_depth_cached(None)
 def _gsis_by_name(year):
     """(name, team) and name -> gsis_id, from the newest depth-chart snapshot.
 

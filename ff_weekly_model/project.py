@@ -42,6 +42,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "ff_weekly_proj"))
 import scoring  # noqa: E402
+sys.path.insert(0, HERE)
+from dccache import depth_cached as _depth_cached  # noqa: E402
 
 POSITIONS = ("RB", "WR", "TE")          # share DENOMINATORS are skill-only
 ALL_POSITIONS = ("QB", "RB", "WR", "TE")  # positions we actually project
@@ -118,6 +120,12 @@ PBP_EXIT_DROP = True    # neutral in RMSE (77 exit games in 2025), logically rig
 # -.002/+.001/+.001 vs backs-only (2026 a hair past even; kept as his rule).
 # Last season's play-by-play exits are still dropped from the prior.
 EXIT_KEEP_W = {"RB": 1.0, "WR": 0.5, "TE": 0.5}
+# EXIT_OLD_W (test, 2026-12-14, Joe on Jacobs wk14: model 10.8 carries, he had 19): the kept exit game is
+# meant for the NEXT game ("its the next game effect"), but it stayed in his history at full weight after
+# that -- Jacobs' wk9 exit (4 carries, 15% snaps) still pulled his wk14 share down five weeks later. With a
+# number, an exit game counts at EXIT_KEEP_W only while it is his most recent game; after he plays again it
+# counts as EXIT_OLD_W of a game (0 = dropped). None = off.
+EXIT_OLD_W = None
 _EXIT_W = {}   # pid -> {week: weight} for kept exit games under 1, set in main()
 # BLOWOUT GARBAGE TIME (2026-11-19, Joe on PIT wk10: "I would only consider this a thing if the backup got
 # significant work late in the game and he usually is not used that much or at all"). data/garbage_<yr>.csv
@@ -1147,14 +1155,35 @@ WH_MIN_MISSED = 2
 WH_MAX_MISSED = 6   # latest absence longer than this -> not a workhorse return
 WH_MARGIN = 1.0
 WH_SELF_K = 2
+# WH_SKIP_EXITS (test, 2026-12-14, Jacobs wk14): a game he LEFT hurt is left out of the workhorse checks (his share
+# and pts/g before the absence). His wk9 exit (4 carries) put him at 51% of GB's RB carries before the absence ->
+# no workhorse return; without it 71%. False = off.
+WH_SKIP_EXITS = False
+# WH_HEALTHY (test, 2026-12-14, Joe: Barkley "is playing through injury and keeps leaving games early"): the
+# workhorse checks read only his HEALTHY games before the absence -- no game he left hurt, none he was listed for
+# going in (Questionable / Doubtful / limited or no practice; rest days fine). False = off.
+WH_HEALTHY = False
+# WH_FILL_MODE (test, 2026-12-14, Joe: "just looking at raw points might not be a great check ... if he got 3
+# goalline carries and scored (Chris Rodriguez), I would not expect that to be a reason Tuten loses his role"):
+# how "his fill-in outplayed him" is judged, in the workhorse return AND the non-workhorse return cut.
+#   None     half-PPR pts/g, fill-in > starter + WH_MARGIN (current)
+#   "yards"  yards from scrimmage/g, fill-in > starter + WH_YDS_MARGIN -- TDs left out
+#   "ypc"    "yards" AND the fill-in's yards per carry at least the starter's
+#   "usage"  "ypc" AND the fill-in's carries + targets/g at least WH_USE_FRAC of the starter's
+WH_FILL_MODE = None
+WH_YDS_MARGIN = 10.0
+WH_USE_FRAC = 0.8
 _WH_WEEK = {}      # pid -> {week: (team, carries, half-PPR pts)} this season, set in main()
 _WH_TEAM_RB = {}   # (team, week) -> RB carries this season
+_WH_YDS = {}       # pid -> {week: (carries, targets, rush yds, rec yds)} this season (WH_FILL_MODE)
+_WH_PREGAME = set()  # (pid, week) listed going in (WH_HEALTHY)
 _WH_PREV = {}      # pid -> (RB-carry share, half-PPR pts/g, games, skill carry share) last season
 _QB_LISTED = {}    # (QB pid, week) -> game status ("" = practice listing only), QB_YPC_HEALTHY
 _QB_RYD = {}       # QB -> {week: [carries, rushing yards]}, week 0 = weighted history (K_QB_YPC)
 _KNEEL_YDS_G = 0.0  # KNEELS_OUT: league kneel yards per team game (last season), back to the QBs
 _QB_YPC_CALL = {}  # pid -> yards per carry, a QB's "ypc 6.5" call on the review sheet
 _QB_RUSH = {}      # pid -> rushing attempts, a QB's "rush 6.5" call on the review sheet
+_TGT_CALL = {}     # pid -> targets, an RB / WR / TE's "Set targets" cell on the review sheet (2026-12-14)
 _QB_PPCT = {}      # pid -> passing yards + TDs multiplier, a QB's "QB passing %" cell (2026-12-02)
 _QB_PTD = {}       # pid -> passing TDs, a QB's "QB pass TDs" cell on the review sheet (2026-11-25)
 _WH_FORCE = {}     # pid -> "FULL" (force the workhorse return) / "SPLIT" (no workhorse return), review sheet
@@ -1708,6 +1737,10 @@ def recent_mean(series, week, half_life=None, weights=None):
         return 0.0, 0
     if weights:
         gw = [weights.get(w, 1.0) for w, _ in past]
+        ex_ = weights.get("_exits")
+        if ex_ and EXIT_OLD_W is not None:
+            last_ = max(w for w, _ in past)
+            gw = [float(EXIT_OLD_W) if (w in ex_ and w != last_) else g for g, (w, _) in zip(gw, past)]
         if half_life is None:
             n_ = sum(gw)
             return (sum(g * v for g, (_, v) in zip(gw, past)) / n_ if n_ else 0.0), n_
@@ -1898,6 +1931,7 @@ def load_games(year):
 WEEK1_THURSDAY = {2024: "2024-09-05", 2025: "2025-09-04", 2026: "2026-09-10"}
 
 
+@_depth_cached(None)
 def chart_positions(year):
     """gsis_id -> position from the newest depth-chart snapshot."""
     path = os.path.join(DATA, f"depth_charts_{year}.csv")
@@ -1912,6 +1946,7 @@ def chart_positions(year):
     return snaps[max(snaps)] if snaps else {}
 
 
+@_depth_cached(None)
 def current_roster(year):
     """Who is on each team RIGHT NOW, from the newest depth-chart snapshot.
 
@@ -2057,6 +2092,7 @@ def load_team_adjust(year, week):
     return out
 
 
+@_depth_cached(None)
 def depth_names(year):
     """gsis_id -> name from the depth-chart file (both nflverse schemas)."""
     out = {}
@@ -2175,6 +2211,7 @@ def depth_flags(year, cur_rows):
     return out
 
 
+@_depth_cached(2025)
 def load_depth_chart(year=2025, cutoff=None):
     """Last depth-chart snapshot before week 1 -- the prior for no-history players.
 
@@ -2203,22 +2240,28 @@ def load_depth_chart(year=2025, cutoff=None):
 _CHART_SNAPS = {}
 
 
+@_depth_cached(None)
+def _chart_snaps(year):
+    """chart_before's table: (sorted snapshot dates, [{gsis_id: (pos, rank)} per date])."""
+    path = os.path.join(DATA, f"depth_charts_{year}.csv")
+    if not os.path.exists(path):
+        path = os.path.join(os.path.dirname(HERE), "ff_projections", "cached",
+                            "nflverse", f"depth_charts_{year}.csv")
+    snaps = collections.defaultdict(dict)
+    if os.path.exists(path):
+        with open(path, newline="", encoding="utf-8") as fh:
+            for r in csv.DictReader(fh):
+                if r["pos_abb"] in POSITIONS and r["gsis_id"]:
+                    snaps[r["dt"]][r["gsis_id"]] = (r["pos_abb"], int(r["pos_rank"]))
+    dts = sorted(snaps)
+    return (dts, [snaps[d] for d in dts])
+
+
 def chart_before(year, day):
     """{gsis_id: (pos, rank)} from the last depth-chart snapshot dated before
     `day` (YYYY-MM-DD; "9999" = the newest). Skill positions only."""
     if year not in _CHART_SNAPS:
-        path = os.path.join(DATA, f"depth_charts_{year}.csv")
-        if not os.path.exists(path):
-            path = os.path.join(os.path.dirname(HERE), "ff_projections", "cached",
-                                "nflverse", f"depth_charts_{year}.csv")
-        snaps = collections.defaultdict(dict)
-        if os.path.exists(path):
-            with open(path, newline="", encoding="utf-8") as fh:
-                for r in csv.DictReader(fh):
-                    if r["pos_abb"] in POSITIONS and r["gsis_id"]:
-                        snaps[r["dt"]][r["gsis_id"]] = (r["pos_abb"], int(r["pos_rank"]))
-        dts = sorted(snaps)
-        _CHART_SNAPS[year] = (dts, [snaps[d] for d in dts])
+        _CHART_SNAPS[year] = _chart_snaps(year)
     import bisect
     dts, charts = _CHART_SNAPS[year]
     i = bisect.bisect_left(dts, day)
@@ -2862,8 +2905,11 @@ def keep_exit_games(tgt, car, exits, pos):
         if wt <= 0:
             for d in (tgt, car):
                 d.get(pid, {}).pop(w, None)
-        elif wt < 1:
-            out[pid][w] = wt
+        else:
+            if wt < 1:
+                out[pid][w] = wt
+            if EXIT_OLD_W is not None:          # recent_mean re-weights it once it is not his last game
+                out[pid].setdefault("_exits", set()).add(w)
     return dict(out)
 
 
@@ -3812,22 +3858,59 @@ def workhorse_return(q, tm, played, tw):
         return None
     gs = {w for r_ in runs for w in r_}
     ref, before = _returner_ref(q, played, runs[-1][0])
+    if WH_HEALTHY and len(before) < 2 and sum(1 for w in played if w < runs[-1][0] and w in _WH_WEEK.get(q, {})) >= 2:
+        return None    # he played before the absence, but not 2 healthy games -- no proof of a workhorse role
     if len(before) >= 2:
         wk = _WH_WEEK.get(q, {})
         rb_ = sum(_WH_TEAM_RB.get((wk[w][0], w), 0.0) for w in before)
         if WH_SHARE and rb_ and sum(wk[w][1] for w in before) / rb_ < WH_SHARE:
             return None
+    if WH_FILL_MODE:
+        if _fill_in_took_job(q, tm, gs, before):
+            return None
+        return gs, prev[3]
     fp = _fill_in_pts(q, tm, gs)
     if fp is not None and fp > ref + WH_MARGIN:
         return None
     return gs, prev[3]
 
 
+def _fill_in_took_job(q, tm, gone, before):
+    """WH_FILL_MODE: did his top fill-in (most carries in the weeks he missed) outplay him -- by yards, not TDs?
+    Compared with his own games `before` the absence. No data either side -> False."""
+    best = None
+    for pid, d in _WH_YDS.items():
+        if pid == q:
+            continue
+        g_ = [w for w in gone if w in d and (_WH_WEEK.get(pid, {}).get(w) or (None,))[0] == tm]
+        c_ = sum(d[w][0] for w in g_)
+        if g_ and c_ > 0 and (best is None or c_ > best[0]):
+            best = (c_, [d[w] for w in g_])
+    mine = [_WH_YDS.get(q, {}).get(w) for w in before]
+    mine = [m for m in mine if m]
+    if not best or not mine:
+        return False
+    def agg(v):
+        n = len(v)
+        car = sum(x[0] for x in v); tgt = sum(x[1] for x in v); ry = sum(x[2] for x in v); yy = sum(x[3] for x in v)
+        return (car + tgt) / n, (ry + yy) / n, (ry / car if car else 0.0)
+    fu, fy, fc = agg(best[1])
+    su, sy, sc = agg(mine)
+    took = fy > sy + WH_YDS_MARGIN
+    if WH_FILL_MODE in ("ypc", "usage"):
+        took = took and fc >= sc
+    if WH_FILL_MODE == "usage":
+        took = took and fu >= WH_USE_FRAC * su
+    return took
+
+
 def _returner_ref(q, played, start):
     """His half-PPR pts/g before the absence that began in week `start`: his
     last 4 games this season when he played 2+, else last season's."""
     wk = _WH_WEEK.get(q, {})
-    before = [w for w in sorted(played) if w < start and w in wk][-4:]
+    before = [w for w in sorted(played) if w < start and w in wk
+              and not ((WH_SKIP_EXITS or WH_HEALTHY) and (q, w) in _EXITS)
+              and not (WH_HEALTHY and (q, w) in _WH_PREGAME)][-4:]
     if len(before) >= 2:
         return sum(wk[w][2] for w in before) / len(before), before
     prev = _WH_PREV.get(q)
@@ -4436,12 +4519,13 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 k_ = len(tw_g) - 1
                 while k_ > 0 and tw_g[k_ - 1] in gone:
                     k_ -= 1
-                ref_, _ = _returner_ref(q, played, tw_g[k_])
+                ref_, bf_ = _returner_ref(q, played, tw_g[k_])
                 fp_ = _fill_in_pts(q, tm, gone)
                 pv_ = _WH_PREV.get(q)
                 proven_ = bool(pv_) and pv_[2] >= WH_MIN_G and pv_[0] >= WH_PRIOR
-                if (ref_ is not None and fp_ is not None and fp_ > ref_ + WH_MARGIN
-                        and not (RETURN_OUT_UNPROVEN and proven_)):
+                took_ = (_fill_in_took_job(q, tm, gone, bf_) if WH_FILL_MODE else
+                         (ref_ is not None and fp_ is not None and fp_ > ref_ + WH_MARGIN))
+                if took_ and not (RETURN_OUT_UNPROVEN and proven_):
                     str_ = RETURN_OUT_DEFLATE
             # a returner with a workload number on the review sheet gives back
             # only that part of his old role (2026-10-29, Charbonnet wk8 at 50%:
@@ -4643,7 +4727,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         gwt_ = gw_
         if pid in tgt_keep and tgt_keep[pid][0] == "match":
             gwt_ = {w: (gw_ or {}).get(w, 1.0) * tgt_keep[pid][1].get(w, 1.0)
-                    for w in set(st_) | set(gw_ or {})}
+                    for w in set(st_) | {k for k in (gw_ or {}) if k != "_exits"}}
+            if gw_ and "_exits" in gw_:
+                gwt_["_exits"] = gw_["_exits"]
         ot, nt = recent_mean(st_, week, (HALF_LIFE_TGT_POS or {}).get(pos.get(pid), half_life), gwt_)
         oc, nc = recent_mean(sc_, week, half_life, gw_)
         part_ = _PRE_PART.get(pid) if PRESEASON_FADE is not None else None
@@ -6032,6 +6118,15 @@ def main():
                           sum(p_ for _, _, p_ in d.values()) / len(d), len(d),
                           sum(sk_.values()) / len(sk_) if sk_ else 0.0)
         globals().update(_WH_WEEK=dict(wk_cur), _WH_TEAM_RB=dict(trb_cur), _WH_PREV=prev_)
+        if WH_FILL_MODE:
+            yd_ = collections.defaultdict(dict)
+            for r in cur_rows:
+                if r["position"] == "RB":
+                    yd_[r["player_id"]][int(r["week"])] = (num(r.get("carries")), num(r.get("targets")),
+                                                            num(r.get("rushing_yards")), num(r.get("receiving_yards")))
+            globals()["_WH_YDS"] = dict(yd_)
+        if WH_HEALTHY:
+            globals()["_WH_PREGAME"] = listed_pregame(args.year, rest_ok=True)
     pre_now = {}
     if PRESEASON_W or PRESEASON_EFF:
         import preseason
@@ -6351,6 +6446,9 @@ def main():
             args.year, args.week, read_review.parse_ypc)
         for pid, y_ in _QB_YPC_CALL.items():
             print(f"  YPC: {pid} -- {y_:g} yards per carry (sheet)")
+        globals()["_TGT_CALL"] = {} if args.ignore_sheet else read_review.load_tgt(args.year, args.week)
+        for pid, n_ in _TGT_CALL.items():
+            print(f"  TARGETS: {pid} -- {n_:g} targets (sheet)")
         globals()["_QB_PPCT"] = {} if args.ignore_sheet else read_review.load_ppct(args.year, args.week)
         for pid, f_ in _QB_PPCT.items():
             print(f"  PASSING %: {pid} -- x{f_:.2f} (sheet)")
@@ -6786,6 +6884,36 @@ def main():
                 for s_ in ("rush_att", "rush_yds", "rush_td"):
                     proj[q][s_] = proj[q].get(s_, 0.0) * k
             print(f"  RB CARRIES (sheet): {name.get(pid_, pid_)} {c_:.1f} -> {n_:g}; other backs x{g_:.2f}")
+        # TARGETS from the sheet (2026-12-14, Joe: "sometimes I would want the rushing to get cut or boosted ...
+        # but not the passing work"): the "Set targets" cell on an RB / WR / TE row sets his targets; his catches,
+        # receiving yards and TDs scale with them (his own rates). His teammates' (RB / WR / TE, not themselves set)
+        # targets, catches, yards and TDs are re-scaled so the team's totals of each stay what they were -- the QB's
+        # line and the team's passing don't move. Carries untouched.
+        for pid_, n_ in _TGT_CALL.items():
+            if pid_ not in proj or pos.get(pid_) not in ("RB", "WR", "TE"):
+                continue
+            v_ = proj[pid_]; t_ = v_.get("targets", 0.0)
+            if t_ <= 0:
+                print(f"  TARGETS (sheet): {name.get(pid_, pid_)} has no projected targets -- ignored (give him a "
+                      f"role or a Call first)")
+                continue
+            team_ = [q for q in proj if active.get(q) == active.get(pid_) and pos.get(q) in ("RB", "WR", "TE")]
+            mates_ = [q for q in team_ if q != pid_ and q not in _TGT_CALL and proj[q].get("targets", 0.0) > 0]
+            keys_ = ("targets", "rec", "rec_yds", "rec_td")
+            before_ = {k: sum(proj[q].get(k, 0.0) for q in team_) for k in keys_}
+            f_ = n_ / t_
+            for k in keys_:
+                v_[k] = v_.get(k, 0.0) * f_
+            fixed_ = [q for q in team_ if q not in mates_]
+            g_ = {}
+            for k in keys_:
+                m_ = sum(proj[q].get(k, 0.0) for q in mates_)
+                need_ = before_[k] - sum(proj[q].get(k, 0.0) for q in fixed_)
+                g_[k] = max(need_, 0.0) / m_ if m_ else 1.0
+                for q in mates_:
+                    proj[q][k] = proj[q].get(k, 0.0) * g_[k]
+            print(f"  TARGETS (sheet): {name.get(pid_, pid_)} {t_:.1f} -> {n_:g}; teammates' targets "
+                  f"x{g_['targets']:.2f}")
         # WR / TE (2026-12-10, Joe: "does the yards per work for WR too? I want it to be yards per reception"):
         # the same cell is YARDS PER CATCH -- receiving yards = projected catches x that number. Catches, targets
         # and TDs untouched.

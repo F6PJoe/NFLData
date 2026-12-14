@@ -2140,3 +2140,38 @@ model-only 5.547 -> 5.482 (QB 7.63 -> 7.46, RB 6.00 -> 5.84). Fixed blends on th
 5.469 -> 5.470; yards + catches 50% 5.469 -> 5.460 (TE worse). => props carry the same news Joe's calls do;
 on top of the calls they add ~nothing in points. Only clear win: QB pass-yds stat (bias + error). No history
 for 2024-25 (historical odds = paid), so a props rule can only be judged on 2026 wks 9+. Not built.
+
+## EXIT_OLD_W (2026-12-14, Joe on Jacobs wk14: model-only 10.8 carries, his FULL call 15.3, actual 19)
+Jacobs' GB games: wk7 52% snaps (back from the exempt list), wk8 71%, wk9 15% (left hurt, OUT wk10), wk13 65%
+(listed, played hurt). The wk9 exit stays at full weight for backs (EXIT_KEEP_W RB 1.0), five weeks later.
+Test: an exit game counts at EXIT_KEEP_W only while it is his most recent game, then at EXIT_OLD_W. vs current:
+  0    ALL +.0010/+.0017/+.0009 (RB -.0027/+.0064/+.0036)  FAILS
+  0.5  ALL -.0003/+.0003/+.0005 (RB -.0007/+.0037/+.0007)  FAILS (2026 worse, RB worse 2025-26)
+2026 wks 8-14 lead backs (model-only) whose exit was 2+ games back: n 8, carries 12.7 vs 12.8 actual -- no
+general under-projection; backs keep coming back lighter. Jacobs is a call (FULL), not a rule. Off.
+Re-scored vs a fresh baseline (c27 = current code; the c26/keepte dumps had drifted: 2025 QB -.0019, 2026 TE
++.0023 from inputs updated since): EXIT_OLD_W 0 ALL +.0009/+.0022/+.0008, 0.5 -.0003/+.0007/+.0004 -- both FAIL.
+
+## WH_SKIP_EXITS (2026-12-14, Jacobs) -- a left-hurt game is left out of the workhorse-return checks
+Jacobs before his wk10-12 absence: 36 of ~71 GB RB carries (51%, wk9 exit included) -> no workhorse return;
+without wk9 71%. vs c27: 2024 .0000, 2025 .0000 (never fires), 2026 ALL -.0017 (RB -.0036 rank -3.6, WR -.0022,
+TE +.0033). Fires on 2 backs: Barkley PHI wks 7/8/11/12 (wk7 10.0 -> 14.9 car, got 7; wk11 14.1 -> 15.1, got 17),
+Jacobs wk13 10.0 -> 13.9 car (got 18; Johnson 8.5 -> 5.3, got 5). Live wk14 model-only: Jacobs 10.8 -> 13.3 car
+(got 19), Johnson 6.9 -> 4.6. Passes the letter of the standard on two players. Asked Joe.
+
+## WH_HEALTHY, WH_FILL_MODE (2026-12-14, Joe: workhorse checks on healthy games; fill-in judged by usage /
+## yards / ypc, not points -- "3 goalline carries and scored (Chris Rodriguez)" shouldn't cost Tuten his role)
+vs c27, ALL (RB):
+  healthy            .0000/.0000/-.0017 (RB .0000/+.0001/-.0036, rank -3.6) -- same backs as WH_SKIP_EXITS
+  yards / ypc / usage (identical: only the yards test ever decides)  -.0025/+.0018/+.0020 (RB -.0083/+.0050/+.0057) FAILS
+  healthy + ypc (= + usage)  -.0028/+.0018/-.0001 (RB -.0081/+.0050/+.0013, RB rank 2026 -4.8)
+Backs moved (1.5+ carries): 2024 SEA Walker/Charbonnet (better, sq-err 610 -> 534), WAS Robinson/Rodriguez (worse,
+555 -> 599: Robinson 14.3 got 5, 12.5 got 5; Rodriguez 2.7 got 13), 2025 TEN Pollard (worse), 2026 PHI Barkley
+wk7 (worse), GB Jacobs wk13 (better). A handful of backs, about a coin flip. Not adopted -- FULL / SPLIT calls.
+
+## Speed + sheet cells (2026-12-14, not model rules)
+dccache.py: depth-chart reads cached -> live run 98 s -> 16 s (37 s right after a refresh); output byte-identical
+live and backtest (2025, 2026 dumps cmp-identical). rerun.py --quick / "Quick preview.bat". Review sheet: "Set carries"
+(was QB carries; QB + RB rows), "Set targets" (new; RB / WR / TE -- teammates' targets, catches, yards and TDs
+re-scaled so team totals and the QB's line stay put), "Yds per carry / catch" (was QB yds/carry). Tested live wk14
+on a copy: Kraft 5.8 -> 8 targets, GB teammates x0.93, team targets / yards / TDs and Love's line unchanged.
