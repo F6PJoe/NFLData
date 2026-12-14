@@ -187,6 +187,18 @@ LG_VOL_K = 32   # ADOPTED 2026-10-22 (net-gain standard): ALL 2024 -.002, 2025 -
 # 2026 5.189 -> 5.188; QB 7.239 -> 7.220 / 6.921 -> 6.914 / 6.417 -> 6.405.
 # QB-only (1.0) was worst; receivers-only (0) nearly as good as 0.25.
 PASS_RECON_W = 0.25
+# PASS_RECON_PART (test, 2026-12-13, Joe: "a lot of sites don't have QB and receiving stats completely match up"):
+# each side (QB pass yds / completions, receivers' sum) moves this fraction of the way to the blended team figure.
+# 1 = exact match (current); 0 = no matching (= PASS_RECON_W None). None = 1.
+PASS_RECON_PART = None
+# PASSING YARDS CALIBRATION (test, 2026-12-13, Joe: "we are low on pass yds for QBs across the league" -> "should it
+# be yards per attempt or yards per completion?"): 2026 wks 3-13 QB games: completions right (20.5 vs 20.7), yards
+# per completion 10.90 vs 11.29 actual. YDS_CAL: QB pass yds and every receiver's rec yds x (1 + YDS_CAL) -- yards
+# per completion / catch up, catches unchanged. None = off.
+YDS_CAL = None
+# QB_OWN_STARTS (n, w): a QB with n+ starts this season (half his team's attempts) gets at least weight w on his OWN
+# passing yards in the receivers reconciliation (Lawrence ~8.4 yds/att, projected 6.6). None = off.
+QB_OWN_STARTS = None
 # A NEW QB'S OWN PASSING (2026-11-19, test; Joe on Cousins back in MIN: "we need to readjust Minn so the
 # model is built for Cousins being QB and not the other three"). The receivers' yards per target and catch
 # rates were earned with whoever threw to them; PASS_RECON_W gives this week's QB only 25% of the team's
@@ -1229,6 +1241,11 @@ _INJ_LIMITED = set()
 # 4.981 -> 4.971, 5.209 -> 5.189. TDs included (without: a bit less gain).
 TIER_CAL_K = 100
 TIER_CAL_TD = True
+# TIER_TD_KEEP_TE (test, 2026-12-13): the WR1's TD boost renormalises inside the team's pass-TD pool, so it took
+# TDs from the TEs too (TIER_CAL_TD off: TE -.0095/-.0060/-.0058, WR +.0036/+.0044/+.0065). True = the TEs keep
+# the share they'd have without the boost; the WR1's change comes out of the other WRs / RBs only. False = off.
+# ADOPTED 2026-12-13 (Joe): ALL -.0009/-.0005/-.0002, TE -.0090/-.0059/-.0058, WR +.0004/+.0004/+.0012.
+TIER_TD_KEEP_TE = True
 # A FILL-IN is not the WR1 (Joe, 2026-10-14: "you can't give Harris Ladd
 # McConkey's full efficiency just cause he replaces him"). With True, the team
 # gets no calibrated WR1 when an absent WR had the bigger usual share.
@@ -1655,6 +1672,9 @@ WIND_THRESHOLD, WIND_PASS_PENALTY = 15.0, 0.026   # measured within-team
 # is now about as responsive as the signal justifies. Most of a mid-season
 # "breakout" is noise, so chasing it harder makes projections worse, not better.
 HALF_LIFE = 4.0
+# HALF_LIFE_LATE (from_week, weeks) (test, 2026-12-13, Joe: "I wonder if accounting for season averages more helps
+# later in the season"): from that week on, a longer half-life -- more of the season, less of the last few games.
+HALF_LIFE_LATE = None
 # TARGET-SHARE HALF-LIFE BY POSITION (re-test 2026-11-05, Joe on Higbee: "Shouldn't the model
 # be smart enough to know the role is not consistent"). {pos: weeks} for the target share
 # only; None = HALF_LIFE for all. (2026-10-13: longer WR 6-8 flat or worse.)
@@ -3875,6 +3895,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     eff[p_]["tdpc"] = blend(a_[3] / a_[2], a_[2], eff[p_]["tdpc"], LG_TD_K)
     if half_life is None:            # read at call time, so --set HALF_LIFE works
         half_life = HALF_LIFE
+        if HALF_LIFE_LATE and week >= HALF_LIFE_LATE[0]:
+            half_life = HALF_LIFE_LATE[1]
     if INLINE_SLOTS and _INLINE:
         priors = inline_priors(priors, week, active, avail, pos, tgt_cur, car_cur)
     # --- team volume from weeks strictly before `week`
@@ -5192,6 +5214,18 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
     st_, sc_ = collections.defaultdict(float), collections.defaultdict(float)
     for pid, (tm, _, _) in raw.items():
         st_[tm] += tdw_t[pid]; sc_[tm] += tdw_c[pid]
+    tdf_ = {}                                      # TIER_TD_KEEP_TE: per-player pass-TD share factor
+    if TIER_TD_KEEP_TE and tier_r and TIER_CAL_TD and tier_r.get("tdpt"):
+        te_, nb_ = collections.defaultdict(float), collections.defaultdict(float)
+        for pid, (tm, _, _) in raw.items():
+            if pos[pid] == "TE":
+                te_[tm] += tdw_t[pid]
+            else:
+                nb_[tm] += tdw_t[pid] / (tier_r["tdpt"] if pid in tier1 else 1.0)
+        for pid, (tm, _, _) in raw.items():
+            d_ = te_[tm] + nb_[tm]; n_ = st_[tm] - te_[tm]
+            if d_ > 0 and n_ > 0:
+                tdf_[pid] = 1.0 / d_ if pos[pid] == "TE" else nb_[tm] / d_ / n_
 
     if _DEBUG_PIDS:
         for pid in _DEBUG_PIDS:
@@ -5262,7 +5296,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         if tier_r and pid in tier1:
             e = dict(e)
             e["ypt"] *= tier_r["ypt"]; e["catch"] *= tier_r["catch"]
-        td_t = tdw_t[pid] / st_[tm] if st_[tm] else ts
+        td_t = (tdw_t[pid] * tdf_[pid] if pid in tdf_ else
+                tdw_t[pid] / st_[tm] if st_[tm] else ts)
         td_c = tdw_c[pid] / sc_[tm] if sc_[tm] else cs
         if _DEBUG_PIDS and pid in _DEBUG_PIDS:
             print(f"  [debug {pid}] TD shares: {td_c:.3f} of {tm}'s {tp['rush_td']:.2f} rush TDs = {td_c * tp['rush_td']:.2f}; "
@@ -5624,6 +5659,11 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         print(f"  [new QB] {tm} {st_}: {f_:.0%} of the team's earlier attempts -> his own passing "
                               f"weight {wn_:.2f} (QB {sum(out[p].get('pass_yds', 0.0) for p in qbs):.0f} yds "
                               f"vs receivers {sum(out[p].get('rec_yds', 0.0) for p in rec):.0f})")
+            if QB_OWN_STARTS and qbs and _TEAM_ADJ.get(tm, {}).get("qb_own") is None:
+                st_ = max(qbs, key=lambda p: out[p].get("pass_att", 0.0))
+                ns_ = sum(1 for w_, f_ in (qb_patt.get(st_) or {}).items() if 0 < w_ < week and f_ >= 0.5)
+                if ns_ >= QB_OWN_STARTS[0]:
+                    wn_ = max(wn_, QB_OWN_STARTS[1])
             for qk, rk in (("pass_yds", "rec_yds"), ("pass_cmp", "rec")):
                 q_ = sum(out[p].get(qk, 0.0) for p in qbs)
                 r_ = sum(out[p].get(rk, 0.0) for p in rec)
@@ -5633,10 +5673,17 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 if NEW_QB_UP_ONLY and q_ <= r_ and _TEAM_ADJ.get(tm, {}).get("qb_own") is None:
                     w_ = PASS_RECON_W
                 t_ = w_ * q_ + (1 - w_) * r_
+                pf_ = 1.0 if PASS_RECON_PART is None else float(PASS_RECON_PART)
+                tq_, tr_ = q_ + pf_ * (t_ - q_), r_ + pf_ * (t_ - r_)
                 for p in qbs:
-                    out[p][qk] = out[p].get(qk, 0.0) * t_ / q_
+                    out[p][qk] = out[p].get(qk, 0.0) * tq_ / q_
                 for p in rec:
-                    out[p][rk] = out[p].get(rk, 0.0) * t_ / r_
+                    out[p][rk] = out[p].get(rk, 0.0) * tr_ / r_
+    if YDS_CAL:
+        for pid, v in out.items():
+            k_ = "pass_yds" if pos.get(pid) == "QB" else "rec_yds"
+            if k_ in v:
+                v[k_] *= 1 + YDS_CAL
     if POS_SPREAD or TOP_SHRINK or TOP_RANK_BOOST:
         scale_ = ("rec", "rec_yds", "rec_td", "rush_yds", "rush_td", "fum")
         spread_d = collections.defaultdict(float)      # (team, stat) -> receivers' change
@@ -5806,7 +5853,7 @@ def main():
         if k == "SAME_LINEUP_XTGT":
             globals()[k] = None if v == "None" else tuple(float(x) if i != 1 else x for i, x in enumerate(v.split("/")))
             continue
-        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR"):     # 0.5/4 | 3/0.04
+        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR", "QB_OWN_STARTS", "HALF_LIFE_LATE"):     # 0.5/4 | 3/0.04
             globals()[k] = None if v == "None" else tuple(float(x) for x in v.split("/"))
             continue
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3

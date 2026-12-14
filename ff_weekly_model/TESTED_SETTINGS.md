@@ -2087,3 +2087,44 @@ Nothing clears noise; 2026 weeks better/worse 4-5 / 7-8. The low-total pass-att 
 real but fixing it doesn't improve points. CLE: Teams-tab Plays is the lever.
 ADOPTED 2026-12-10: PLAYS_TOTAL_LOWCAP .03 (Joe: "i'm good with it. apply it") -- near-tie on points, stat lines more
 realistic (low-total team pass att 31.7 proj vs 31.2 actual, was 28.9). CLE wk14 (35.5 total): ~58 -> ~64 plays.
+
+### 2026-12-13 PASSING YARDS CALIBRATION (YDS_CAL) / QB OWN WEIGHT AFTER 6 STARTS (QB_OWN_STARTS) -- FAIL, off
+Joe: QBs low on pass yds vs consensus (mobile QBs most). vs c26 ALL 2024/2025/2026:
+  YDS_CAL .025 -.0022/+.0040/+.0019  .035 -.0025/+.0061/+.0030 (pass yds RMSE +.10/+.50/+.24)  .05 -.0026/+.0097/+.0056
+  QB_OWN_STARTS 6/.5 +.0014/+.0013/+.0015  6/.75 +.0038/+.0036/+.0035   both (.035 + 6/.5) -.0010/+.0075/+.0048
+Why: over ALL projected-starter games our pass yds are on target (223/226, 220/219, 225/226); the "low" view
+counted only 15+ attempt games (early exits / benchings left out). Consensus appears to project a full game.
+
+### 2026-12-13 LONGER HALF-LIFE LATE IN THE SEASON (HALF_LIFE_LATE) -- PASSES
+Joe: "I wonder if accounting for season averages more helps later in the season". vs c26 ALL [late wks 9+, starters]:
+  from wk9: 6  -.0003/-.0006/-.0006 [-.0023/-.0044/-.0037]   8  -.0001/-.0006/-.0007 [-.0036/-.0063/-.0040]
+            12 -.0001/+.0001/-.0008 [-.0042/-.0074/-.0050]   from wk7: 8 -.0001/-.0008/-.0006
+  hl 9/8: RB -.0032/-.0048/-.0016, WR +.0011/+.0022/-.0006; late weeks better/worse 4/6, 6/4, 3/2; carries RMSE
+  +.004/+.025/+.010, rush yds -.017/-.024/+.027.
+
+## Rule-combination search, per position (2026-12-13) -- FAILED to transfer
+Backward elimination over 38 rules, five tracks (ALL / QB / RB / WR / TE), rules
+chosen on 2024+2025 (starters pts, weekly rank, stat lines), checked on 2026.
+Every track's final set made its own position WORSE on 2026 points:
+ALL (-matchup,tdsplit,spull,wx,teamypc) +0.026; QB (-tdsplit,wind20,spull,preeff)
++0.041, rank -19.8; RB (-qbrtd,exlist,tdown,teamypc,tiertd) +0.010; WR
+(-matchup,lowcap,missypt,qbscript,vacprior,tdtot,spull) +0.012; TE (-matchup,
+tdsplit,tiertd,tdslope,lowcap,inline) +0.064. The rules 2024-25 want out
+(matchup, tdsplit) are the 2026-adopted ones -> season-dependent, not conflicts.
+Only single removals helping one position all 3 seasons: TIER_CAL_TD off for TE
+(-.0095/-.0060/-.0058, 11 of 12 2026 weeks better) and QB_SCRIPT off for WR
+(-.0021/-.0023/-.0037) -- both zero-sum with another position (tier TD boost to
+WR1 takes TDs from TEs; WR -.0036/.0044/.0065 worse without it. QB_SCRIPT off
+hurts QB stat lines +0.13/+0.17/+0.31%). Not adoptable as per-position splits.
+
+## TIER_TD_KEEP_TE, PASS_RECON_PART (2026-12-13)
+TIER_TD_KEEP_TE True (WR1's TD boost no longer takes from TEs) -- PASSES, ALL every season, rank too:
+  ALL -.0009/-.0005/-.0002 (rank +0.1/+1.6/+0.7)  TE -.0090/-.0059/-.0058 (rank +2.1/+6.4/+3.7)
+  WR +.0004/+.0004/+.0012 (vs +.0036/+.0044/+.0065 with the boost off)  QB/RB ~0. TE weeks better 10/7, 9/7, 11/1;
+  week 2 biggest in 2024-25 (-.105/-.102, the boost runs off one week of data). Stat lines: TE rec TD error down a hair.
+  ADOPTED 2026-12-13 (Joe: "if you think it helps then yes turn it on").
+PASS_RECON_PART (each side only part way to the blended QB / receivers figure) -- FAILS, ALL / QB:
+  .75  +.0007/-.0003/-.0007 (QB -.0015/+.0043/-.0014, rank -6.4/-2.7/-3.2)
+  .50  +.0017/+.0004/-.0008 (QB +.0008/+.0095/+.0005, rank -16.5/+5.9/-12.0)
+  .25  +.0025/+.0026/-.0002 (QB -.0011/+.0228/+.0072, rank -16.4/+7.5/-12.1)
+  WR/TE a little better in 2025-26, worse 2024; QB rank worse every step looser. Exact match stays.
