@@ -67,3 +67,54 @@ def depth_cached(default_year=None):
             return out
         return wrap
     return deco
+
+
+_FSIG = {}
+
+
+def _file_sig(paths):
+    h = hashlib.sha1()
+    for fp in paths:
+        h.update(fp.encode())
+        if os.path.exists(fp):
+            st = os.stat(fp)
+            key = (fp, st.st_size, st.st_mtime_ns)
+            if key not in _FSIG:
+                fh_ = hashlib.sha1()
+                with open(fp, "rb") as fh:
+                    for chunk in iter(lambda: fh.read(1 << 22), b""):
+                        fh_.update(chunk)
+                _FSIG[key] = fh_.hexdigest()
+            h.update(_FSIG[key].encode())
+    return h.hexdigest()
+
+
+def file_cached(paths_of):
+    """Decorator like depth_cached, keyed on the CONTENT of the files paths_of(*args, **kwargs) names (2026-12-14:
+    the play-by-play, snaps and stats files, re-read on every run)."""
+    def deco(fn):
+        @functools.wraps(fn)
+        def wrap(*a, **k):
+            if os.environ.get("PROJ_NO_DC_CACHE"):
+                return fn(*a, **k)
+            try:
+                key = hashlib.sha1(repr((fn.__module__, fn.__name__, a, sorted(k.items()),
+                                         _file_sig(paths_of(*a, **k)))).encode()).hexdigest()
+                fp = os.path.join(CACHE, f"{fn.__name__}_{key}.pkl")
+                if os.path.exists(fp):
+                    with open(fp, "rb") as fh:
+                        return pickle.load(fh)
+            except Exception:
+                return fn(*a, **k)
+            out = fn(*a, **k)
+            try:
+                os.makedirs(CACHE, exist_ok=True)
+                tmp = f"{fp}.{os.getpid()}.tmp"
+                with open(tmp, "wb") as fh:
+                    pickle.dump(out, fh, protocol=pickle.HIGHEST_PROTOCOL)
+                os.replace(tmp, fp)
+            except Exception:
+                pass
+            return out
+        return wrap
+    return deco

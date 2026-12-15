@@ -2200,3 +2200,15 @@ REC_TD_OWN_PER "catch", REC_TD_OWN_K (catches) vs c27, ALL (position):
   2.17/2.25/2.21 vs actual 2.21/2.23/2.23; rush share proj .31/.33/.33 vs .33/.33/.34 -- totals and split right on
   average; the game-to-game miss is which team / side scored, not knowable before kickoff.
 ## Set TDs cell (review sheet, RB / WR / TE) -- built 2026-12-14 (Joe: "give me the TD cell")
+
+## TD CHECK flag + TD exception list (2026-12-14, Joe: "build the flag ... in the notes"; "what about creating an
+## exception list we can use for TD rate, like we do targets for WR?") -- both LOSE to the model, every season
+TD CHECK (review_book.td_check): his TDs per carry / per target this season, blended toward the position rate (K 100
+carries / 60 targets), x this week's projected volume; flagged at 0.12+ TDs from the model, projected 6+ pts (28
+players wk14). Backtest on the flagged player-weeks (c27 dumps), TD error model -> flag (points model -> flag):
+  2024 n 401  .686 -> .708 (7.62 -> 7.76)   2025 n 437  .703 -> .726 (7.34 -> 7.51)   2026 n 240  .636 -> .666 (7.40 -> 7.51)
+  flag says MORE: model .41/.35/.38, flag .61/.57/.59, actual .48/.39/.39; FEWER: model .52/.59/.64, flag .33/.39/.43,
+  actual .55/.53/.59 -- the model was closer both ways. Built, not shown (TD_CHECK_SHOW False).
+TD exception list (model + his own TD misses so far / (games + k), |adj| >= .1, 4+ games): TD error worse every season
+  k 4 .648->.668 / .655->.690 / .631->.662;  k 8 .665->.674 / .667->.694 / .620->.641;  k 16 .651->.653 / .716->.732 / .628->.651
+Season-to-date TD over / under-performance does not carry into the next game beyond what the model has. Not built.

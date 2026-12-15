@@ -123,6 +123,12 @@ eliminated team's starters on the sheet. No automatic rule unless Joe asks for o
 - `dccache.py` caches what's read from the ~85 MB `depth_charts_<yr>.csv` (keyed on the file's content, in the
   system temp folder), which cut a projection run from ~100 s to ~16 s. Output is identical; `PROJ_NO_DC_CACHE=1`
   turns it off.
+- `dccache.file_cached` does the same for play-by-play, snap counts and the player stats file. The daily refresh
+  (`refresh_inputs.py`) downloads those three only when a finished game from an earlier week is missing
+  (`played_missing`). The model projects week w from weeks before w, so they matter once a week. Depth charts,
+  injuries, rosters, Sleeper, news and lines still update daily.
+- The full rerun builds only the Half PPR rankings file. Customer sheet and Sabotage / IDP are not in it (Joe
+  2026-12-14); the locks still build the customer sheet.
 - `data/games.csv`: schedule and Vegas lines. Team TDs come from the implied totals.
 - `data/stats_player_week_<yr>.csv`, `injuries_<yr>.csv`, `depth_charts_<yr>.csv`, `epa_agg_<yr>.csv`
   (defensive matchups), weather, Sleeper and ESPN injuries. All refreshed by `refresh_inputs.py`.

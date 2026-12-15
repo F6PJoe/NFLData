@@ -28,6 +28,9 @@ is healthy now, so a game he left hurt counts as the part he played healthy
 that was really good").
 """
 
+import os as _os_, sys as _sys_
+_sys_.path.insert(0, _os_.path.dirname(_os_.path.abspath(__file__)))
+from dccache import file_cached as _file_cached  # noqa: E402
 import argparse
 import collections
 import csv
@@ -40,6 +43,7 @@ UTIL = os.path.join(os.path.dirname(HERE), "ff_utilization", "cached", "nflverse
 SKILL = ("RB", "WR", "TE")
 
 
+@_file_cached(lambda year, positions: [os.path.join(UTIL, f"pbp_{year}.csv")])
 def team_plays(year, positions):
     """(team, week) -> [(game_secs_left, play_id, skill_target, skill_carry)],
     the team's offensive snaps in order. Targets and carries count only for

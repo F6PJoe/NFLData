@@ -193,17 +193,11 @@ def main():
                              else "finished with problems -- see the laptop window")
     run("started games keep lock", "score_week.py", "--year", ys, "--week", ws, "--keep-started")
     ok = run("review workbook", "review_book.py", "--year", ys, "--week", ws, "--no-model-run") and ok
-    # the three site rankings files, every run (Joe 2026-11-12); a failure here never fails the run
-    run("rankings files", "site_rankings_export.py", "--year", ys, "--week", ws)
-    # the customer projections workbook (Joe 2026-11-20); a failure here never fails the run
-    run("customer sheet", "customer_sheet.py", "--year", ys, "--week", ws)
+    # the Half PPR site rankings file, every run (Joe 2026-11-12; Half PPR only since 2026-12-14); never fails the run
+    run("rankings file (half PPR)", "site_rankings_export.py", "--year", ys, "--week", ws)
     run("projections sheet", "projections_gsheet.py", "--year", ys, "--week", ws, "--what", "laptop rerun")
-    # Sabotage stat projections (Joe 2026-11-23), in Documents/SabotageFantasy; never fails the run
-    sab = os.path.join(os.path.dirname(os.path.dirname(HERE)), "SabotageFantasy", "weekly_stats", "project_stats.py")
-    if os.path.exists(sab):
-        run("sabotage stats", sab, "--year", ys, "--week", ws)
-        # FantasyPros IDP rankings upload, from the IDP projections just built (Joe 2026-11-26)
-        run("IDP rankings", os.path.join(os.path.dirname(sab), "fp_idp_rankings.py"), "--year", ys, "--week", ws)
+    # NOT in the rerun since 2026-12-14 (Joe: "skip the customer sheet and sabotage IDP"): customer_sheet.py,
+    # SabotageFantasy/weekly_stats/project_stats.py and fp_idp_rankings.py -- run those on their own when needed.
     if private_sync:
         try:
             private_sync.push(f"laptop rerun wk{w} ({datetime.datetime.now():%a %I:%M %p})")

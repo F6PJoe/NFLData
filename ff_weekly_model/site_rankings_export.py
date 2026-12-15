@@ -23,7 +23,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--year", type=int, required=True)
     ap.add_argument("--week", type=int, required=True)
+    # Joe 2026-12-14: "for the rankings files I only need half PPR" -- PPR / STD only when asked for
+    ap.add_argument("--formats", default="HALF", help="comma list of HALF, PPR, STD (default HALF)")
     a = ap.parse_args()
+    fmts = [x.strip().upper() for x in a.formats.split(",") if x.strip()]
     Y, W = a.year, a.week
     os.chdir(RK); sys.path.insert(0, RK)
     import requests, site_exports as se, weekly_freshness as wf
@@ -39,6 +42,8 @@ def main():
             for i, (r, p) in enumerate(recs, 1):
                 w.writerow([i, r[0], r[1], r[2], f"{p:.2f}"])
     for s, suf in (("HALF", ""), ("PPR", "_ppr"), ("STD", "_std")):
+        if s not in fmts:
+            continue
         for slot, poss in (("QB", {"QB"}), ("RB", {"RB"}), ("WR", {"WR"}), ("TE", {"TE"}), ("FLX", {"RB", "WR", "TE"})):
             if slot == "QB" and s != "HALF":
                 continue
@@ -50,7 +55,7 @@ def main():
         fp = wf.fetch_consensus_list(slot, Y, W, session=sess)
         write(f"consensus_{slot.lower()}.csv", [((p["player_name"], p["player_team_id"], slot), 0.0) for p in fp])
     json.dump({"year": str(Y), "week": str(W), "phase": "F6P MODEL"}, open(os.path.join(out, "manifest.json"), "w"))
-    missing = se.write_exports(out, ["HALF", "PPR", "STD"], session=sess)
+    missing = se.write_exports(out, fmts, session=sess)
     # Name fixes in the rankings files (Joe 2026-12-06: "change James Cook III to James Cook")
     import glob
     for fp_ in glob.glob(os.path.join(out, "NFL_*_Weekly_Rankings.csv")):

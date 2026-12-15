@@ -43,7 +43,7 @@ DATA = os.path.join(HERE, "data")
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "ff_weekly_proj"))
 import scoring  # noqa: E402
 sys.path.insert(0, HERE)
-from dccache import depth_cached as _depth_cached  # noqa: E402
+from dccache import depth_cached as _depth_cached, file_cached as _file_cached  # noqa: E402
 
 POSITIONS = ("RB", "WR", "TE")          # share DENOMINATORS are skill-only
 ALL_POSITIONS = ("QB", "RB", "WR", "TE")  # positions we actually project
@@ -1834,6 +1834,7 @@ def pool_add_players(year, week, pos, pos_prev, sheet=True):
     return out
 
 
+@_file_cached(lambda year: [os.path.join(DATA, f"stats_player_week_{year}.csv")])
 def load_players(year):
     path = os.path.join(DATA, f"stats_player_week_{year}.csv")
     with open(path, newline="", encoding="utf-8") as fh:
@@ -2177,6 +2178,29 @@ def injury_limited(year, frac):
     return out
 
 
+@_depth_cached(None)
+def _depth_flag_snaps(year, path):
+    """depth_flags' table: {day: {gsis_id: best skill rank that day}} (cached, 2026-12-14)."""
+    snaps = collections.defaultdict(dict)
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            if r["pos_abb"] in POSITIONS and r["gsis_id"]:
+                d = snaps[r["dt"][:10]]
+                d[r["gsis_id"]] = min(d.get(r["gsis_id"], 9), int(r["pos_rank"]))
+    return dict(snaps)
+
+
+@_depth_cached(None)
+def _depth_chart_names(year, path):
+    """{gsis_id: player_name} from the depth-chart file, first appearance wins (cached, 2026-12-14)."""
+    out = {}
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            if r.get("gsis_id") and r.get("player_name"):
+                out.setdefault(r["gsis_id"], r["player_name"])
+    return out
+
+
 def depth_flags(year, cur_rows):
     """(pid, week) -> "demoted" / "promoted", from the last depth-chart snapshot
     before each week's first game vs the snapshots before his last 3 games."""
@@ -2187,12 +2211,7 @@ def depth_flags(year, cur_rows):
                             "nflverse", f"depth_charts_{year}.csv")
     if not os.path.exists(path):
         return {}
-    snaps = collections.defaultdict(dict)
-    with open(path, newline="", encoding="utf-8") as fh:
-        for r in csv.DictReader(fh):
-            if r["pos_abb"] in POSITIONS and r["gsis_id"]:
-                d = snaps[r["dt"][:10]]
-                d[r["gsis_id"]] = min(d.get(r["gsis_id"], 9), int(r["pos_rank"]))
+    snaps = _depth_flag_snaps(year, path)
     dates = sorted(snaps)
     cut = week_cutoffs(year)
 
@@ -2623,6 +2642,8 @@ def load_snaps_by_week(year):
     return out
 
 
+@_file_cached(lambda year: [os.path.join(os.path.dirname(HERE), "ff_utilization", "cached", "nflverse", f)
+                            for f in ("players.csv", f"snaps_{year}.csv")])
 def load_snap_pct(year):
     """gsis_id -> {week: offensive snap share}."""
     base = os.path.join(os.path.dirname(HERE), "ff_utilization", "cached", "nflverse")
@@ -6532,10 +6553,8 @@ def main():
         # on the depth chart but in neither stats file. Take their name from there.
         dpath = os.path.join(DATA, f"depth_charts_{args.year}.csv")
         if os.path.exists(dpath):
-            with open(dpath, newline="", encoding="utf-8") as fh:
-                for r in csv.DictReader(fh):
-                    if r.get("gsis_id") and r.get("player_name"):
-                        name.setdefault(r["gsis_id"], r["player_name"])
+            for gid_, nm_ in _depth_chart_names(args.year, dpath).items():
+                name.setdefault(gid_, nm_)
         if TEAMX:
             st_ = teamx_replay(args.year, args.week, args.set, args.version)
             if st_ is not None:

@@ -100,6 +100,57 @@ def swap_csv(label, url, dest, min_rows, season=None, week_col=True):
     return True
 
 
+def _week_now(year):
+    """The week being projected: the first regular-season week with a game today or later (rerun.this_week)."""
+    today = datetime.date.today().isoformat()
+    last = {}
+    path = os.path.join(DATA, "games.csv")
+    if not os.path.exists(path):
+        return None
+    for g in csv.DictReader(open(path, newline="", encoding="utf-8")):
+        if g["season"] == str(year) and g["game_type"] == "REG":
+            w = int(g["week"])
+            last[w] = max(last.get(w, ""), g["gameday"])
+    return min((w for w, d in last.items() if d >= today), default=max(last) + 1 if last else None)
+
+
+def played_missing(path, year, team_cols):
+    """PLAYED-GAME FILES ONLY WHEN A NEW WEEK NEEDS THEM (2026-12-14, Joe: "I don't think we need to re-download stats,
+    play-by-play and snaps ... until we try to build the next week of projections"). The model projects week w from
+    weeks before w only, so these files matter once a week. -> how many (week, team) games from FINISHED regular-season
+    games before this week are missing from the local file (0 = up to date; None = no file / can't tell)."""
+    w_now = _week_now(year)
+    if w_now is None or not os.path.exists(path):
+        return None
+    need = set()
+    for g in csv.DictReader(open(os.path.join(DATA, "games.csv"), newline="", encoding="utf-8")):
+        if (g["season"] == str(year) and g["game_type"] == "REG" and int(g["week"]) < w_now
+                and (g.get("result") or "").strip() not in ("", "NA")):
+            need |= {(int(g["week"]), g["home_team"]), (int(g["week"]), g["away_team"])}
+    have = set()
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        for r in csv.DictReader(fh):
+            if r.get("season") and r["season"] != str(year):
+                continue
+            try:
+                wk = int(r.get("week") or 0)
+            except ValueError:
+                continue
+            for c in team_cols:
+                if r.get(c):
+                    have.add((wk, r[c]))
+    return len(need - have)
+
+
+def swap_played(label, url, dest, min_rows, year, team_cols):
+    """swap_csv, but skipped when the local file already has every finished game before this week."""
+    miss = played_missing(dest, year, team_cols)
+    if miss == 0:
+        print(f"  skip  {label:<18} has every finished game before wk{_week_now(year)} (next download: new week)")
+        return True
+    return swap_csv(label, url, dest, min_rows, year)
+
+
 def refresh_sleeper():
     try:
         tmp = download("https://api.sleeper.app/v1/players/nfl", timeout=180)
@@ -196,8 +247,8 @@ def main():
     y = args.year
     print(f"\n  refreshing inputs for {y}  ({datetime.datetime.now():%Y-%m-%d %H:%M})\n")
 
-    swap_csv("player stats", f"{REL}/stats_player/stats_player_week_{y}.csv",
-             os.path.join(DATA, f"stats_player_week_{y}.csv"), 500, y)
+    swap_played("player stats", f"{REL}/stats_player/stats_player_week_{y}.csv",
+                os.path.join(DATA, f"stats_player_week_{y}.csv"), 500, y, ("team",))
     swap_csv("injury report", f"{REL}/injuries/injuries_{y}.csv",
              os.path.join(DATA, f"injuries_{y}.csv"), 50, y)
     # CLUB PAGES (2026-10-30): nflverse had Thursday's practice and no Sunday
@@ -214,10 +265,10 @@ def main():
     swap_csv("games + lines", "https://github.com/nflverse/nfldata/raw/master/data/games.csv",
              os.path.join(DATA, "games.csv"), 5000, y)
     os.makedirs(UTIL, exist_ok=True)
-    swap_csv("play-by-play", f"{REL}/pbp/play_by_play_{y}.csv",
-             os.path.join(UTIL, f"pbp_{y}.csv"), 1000, y)
-    swap_csv("snap counts", f"{REL}/snap_counts/snap_counts_{y}.csv",
-             os.path.join(UTIL, f"snaps_{y}.csv"), 500, y)
+    swap_played("play-by-play", f"{REL}/pbp/play_by_play_{y}.csv",
+                os.path.join(UTIL, f"pbp_{y}.csv"), 1000, y, ("home_team", "away_team"))
+    swap_played("snap counts", f"{REL}/snap_counts/snap_counts_{y}.csv",
+                os.path.join(UTIL, f"snaps_{y}.csv"), 500, y, ("team",))
     # weather history for played games (rain, storms) -- the WR storm rule and the rain backtests need each
     # finished week in it (2026-12-03: week 12's KC@BUF storm was missing until rebuilt by hand)
     try:                 # only the missing played games (2026-12-05: was a full 2021+ rebuild on every run)

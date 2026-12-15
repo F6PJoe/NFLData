@@ -557,6 +557,57 @@ def _read_csv(path, enc="utf-8"):
         return list(csv.DictReader(fh))
 
 
+TD_CHECK_MIN = {"car": 50, "tgt": 30}   # his volume this season before his own rate is shown
+TD_CHECK_GAP = 0.12                     # flag when his own rate x this week's volume is this far from the model
+TD_CHECK_K = {"car": 100.0, "tgt": 60.0}   # his rate blended toward the position's by this many carries / targets
+TD_CHECK_MIN_PTS = 6.0                  # only players the model projects for this many half-PPR points
+TD_CHECK_SHOW = False                   # off: the flag's number lost to the model in 2024, 2025 AND 2026
+
+
+def td_check(year, week):
+    """TD CHECK flags (2026-12-14, Joe on Woody Marks -- 2 TDs all season, projected 0.53; "build the flag ... in the
+    notes like the exception / call recommendations"). For each RB / WR / TE in this week's projections: his own TDs
+    per carry and per target this season (weeks before this one) x the model's projected carries / targets this week,
+    against the model's TDs. Shown when they differ by TD_CHECK_GAP+ -- a suggestion for the Set TDs cell, never
+    applied (no TD-rate rule passed the backtest: TESTED_SETTINGS.md 2026-12-14). Own data only, no consensus."""
+    out = {}
+    st_path = os.path.join(DATA, f"stats_player_week_{year}.csv")
+    pj_path = os.path.join(DATA, f"projections_{year}_wk{week:02d}.csv")
+    if not (os.path.exists(st_path) and os.path.exists(pj_path)):
+        return out
+    own = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])   # carries, rush TDs, targets, rec TDs
+    lg = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
+    f = lambda r, k: float(r.get(k) or 0) if (r.get(k) or "") not in ("NA",) else 0.0
+    for r in csv.DictReader(open(st_path, encoding="utf-8")):
+        if r.get("season_type") != "REG" or int(r["week"]) >= week or r.get("position") not in ("RB", "WR", "TE"):
+            continue
+        v = (f(r, "carries"), f(r, "rushing_tds"), f(r, "targets"), f(r, "receiving_tds"))
+        for d in (own[r["player_id"]], lg[r["position"]]):
+            for i in range(4):
+                d[i] += v[i]
+    for r in csv.DictReader(open(pj_path, encoding="utf-8-sig")):
+        pid, pos = r["player_id"], r["pos"]
+        if pos not in ("RB", "WR", "TE") or pid not in own or float(r.get("half_ppr") or 0) < TD_CHECK_MIN_PTS:
+            continue
+        c, rtd, t, ctd = own[pid]
+        pc, pt = float(r.get("rush_att") or 0), float(r.get("targets") or 0)
+        m_rush, m_rec = float(r.get("rush_td") or 0), float(r.get("rec_td") or 0)
+        parts, own_td, mod_td = [], 0.0, 0.0
+        L = lg[pos]
+        if c >= TD_CHECK_MIN["car"] and pc >= 3:
+            k_ = TD_CHECK_K["car"]
+            own_td += pc * (rtd + k_ * L[1] / L[0]) / (c + k_); mod_td += m_rush
+            parts.append(f"{rtd:.0f} rush TD on {c:.0f} car ({100 * rtd / c:.1f}%, {pos}s {100 * L[1] / L[0]:.1f}%)")
+        if t >= TD_CHECK_MIN["tgt"] and pt >= 2:
+            k_ = TD_CHECK_K["tgt"]
+            own_td += pt * (ctd + k_ * L[3] / L[2]) / (t + k_); mod_td += m_rec
+            parts.append(f"{ctd:.0f} rec TD on {t:.0f} tgt ({100 * ctd / t:.1f}%, {pos}s {100 * L[3] / L[2]:.1f}%)")
+        if parts and abs(own_td - mod_td) >= TD_CHECK_GAP:
+            out[pid] = (f"TD CHECK: {'; '.join(parts)} -- his rate (blended toward the league) x this week's volume = {own_td:.2f} TDs, "
+                        f"model {mod_td:.2f}. Set TDs if you agree (not applied).")
+    return out
+
+
 def exlist_rows(year, week):
     """This week's exception list as the last live run wrote it (project.py EXLIST)."""
     return _read_csv(os.path.join(DATA, f"exlist_{year}_wk{week:02d}.csv"))
@@ -924,6 +975,11 @@ def build(year, week, run_model=True):
                    f"+{float(x_['added_pts']):.1f} pts; comes off after a game under his projected targets")
         pid_ = x_["player_id"]
         flags_[pid_] = (flags_[pid_] + " | " + txt) if pid_ in flags_ else txt
+    # TD CHECK (2026-12-14) -- built, then NOT shown: following it was worse than the model every season (2024-26),
+    # TESTED_SETTINGS.md. TD_CHECK_SHOW turns it on.
+    if TD_CHECK_SHOW:
+        for pid_, txt in td_check(year, week).items():
+            flags_[pid_] = (flags_[pid_] + " | " + txt) if pid_ in flags_ else txt
     _gp = os.path.join(DATA, f"gap_report_{year}_wk{w2}.csv")
     if os.path.exists(_gp):
         _pid_by = {}
