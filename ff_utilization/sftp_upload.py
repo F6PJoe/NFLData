@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Upload the 3 weekly data files to the live site over SFTP, replacing the
+Upload the weekly data files to the live site over SFTP, replacing the
 manual drag-and-drop into an SFTP client.
 
     data/utilization_weekly.json         -> s2member-files gateway (members)
+    data/utilization_weekly.json.gz      -> s2member-files gateway (members, gzipped)
     data/utilization_teaser_weekly.json  -> plain public path (weekly teaser)
     data/utilization_teaser_season.json  -> plain public path (season teaser)
+    data/utilization_version.json        -> plain public path (cache stamp; uploaded LAST)
 
 This is upload-only. It does not run the fetch/build steps -- run those first
 (see "THE WEEKLY PIPELINE" in CLAUDE.md), check the numbers look right, THEN
@@ -48,7 +50,7 @@ import paramiko
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 
-# local file -> path relative to SFTP_REMOTE_ROOT. Same three paths
+# local file -> path relative to SFTP_REMOTE_ROOT. Same paths
 # build_teaser.py / fetch_fantasylife_utilization.py already print as the
 # upload target -- kept in sync with those by hand, not derived, since they
 # live in different scripts.
@@ -57,6 +59,10 @@ FILES = {
         DATA / "utilization_weekly.json",
         "wp-content/plugins/s2member-files/utilization_weekly.json",
     ),
+    "weekly_gz": (
+        DATA / "utilization_weekly.json.gz",
+        "wp-content/plugins/s2member-files/utilization_weekly.json.gz",
+    ),
     "teaser_weekly": (
         DATA / "utilization_teaser_weekly.json",
         "wp-content/uploads/f6p-data/utilization_teaser_weekly.json",
@@ -64,6 +70,12 @@ FILES = {
     "teaser_season": (
         DATA / "utilization_teaser_season.json",
         "wp-content/uploads/f6p-data/utilization_teaser_season.json",
+    ),
+    # MUST stay last: the page trusts a member's saved copy only while this
+    # stamp matches, so it may only change after the data it describes is up.
+    "version": (
+        DATA / "utilization_version.json",
+        "wp-content/uploads/f6p-data/utilization_version.json",
     ),
 }
 
@@ -145,7 +157,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true",
                     help="connect and check paths, but upload nothing")
     ap.add_argument("--only", choices=sorted(FILES),
-                    help="upload just one of the three files")
+                    help="upload just one of the files")
     args = ap.parse_args()
 
     load_env()
@@ -155,7 +167,7 @@ def main():
                   "install as seen over SFTP (e.g. 'public_html'). See the "
                   "docstring in this file for how to find it.")
 
-    wanted = [args.only] if args.only else sorted(FILES)
+    wanted = [args.only] if args.only else list(FILES)  # dict order: version last
     for key in wanted:
         local, _ = FILES[key]
         if not local.exists():

@@ -41,6 +41,8 @@ Usage:
 
 import argparse
 import csv
+import gzip
+import hashlib
 import json
 import re
 import sys
@@ -52,6 +54,9 @@ from pathlib import Path
 # "something is actually broken." Picked to not collide with argparse's own
 # exit(2) on a bad CLI arg.
 FL_NOT_READY_EXIT_CODE = 3
+# Teams that played the newest week but have no published rows (FL routes not
+# posted yet). Written every run; read by run_weekly.py --strict-after.
+MISSING_TEAMS_PATH = Path(__file__).resolve().parent / "data" / "missing_teams.json"
 
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
@@ -117,6 +122,47 @@ def coerce(row):
         else:
             out[k] = v
     return out
+
+
+# Columns the site never reads: `season` is the same value on every row. It
+# stays in the CSV, just not in the JSON members download.
+JSON_SKIP = {"season"}
+
+
+def _compact(v):
+    """91.0 -> 91. Same printed value on the site (it formats every number
+    itself); the file just loses a few hundred KB of ".0"."""
+    if isinstance(v, float) and v.is_integer():
+        return int(v)
+    return v
+
+
+def write_site_json(rows):
+    """Three files for the member table:
+      utilization_weekly.json     plain JSON -- fallback, and what any page
+                                  pasted before the cache change still reads
+      utilization_weekly.json.gz  same bytes gzipped. The s2Member gateway
+                                  sends files uncompressed and no-store, so
+                                  the page fetches this and unzips it itself
+                                  (~150 KB instead of ~650 KB)
+      utilization_version.json    tiny PUBLIC stamp (no stats in it). The page
+                                  checks it first; if the member's browser
+                                  already saved this version, it skips the
+                                  gated download entirely."""
+    cols = [c for c in COLUMNS if c not in JSON_SKIP]
+    payload = {"cols": cols,
+               "rows": [[_compact(r.get(c)) for c in cols] for r in rows]}
+    text = json.dumps(payload, separators=(",", ":"))
+    raw = text.encode("utf-8")
+    (DATA / "utilization_weekly.json").write_bytes(raw)
+    # mtime=0 keeps the .gz byte-identical for identical data.
+    (DATA / "utilization_weekly.json.gz").write_bytes(
+        gzip.compress(raw, compresslevel=9, mtime=0))
+    weeks = sorted({r["week"] for r in rows})
+    stamp = {"v": hashlib.sha1(raw).hexdigest()[:12],
+             "week": weeks[-1] if weeks else None}
+    (DATA / "utilization_version.json").write_text(
+        json.dumps(stamp, separators=(",", ":")), encoding="utf-8")
 
 
 def main():
@@ -203,9 +249,7 @@ def main():
         w.writeheader()
         w.writerows(rows)
 
-    json_path = DATA / "utilization_weekly.json"
-    payload = {"cols": COLUMNS, "rows": [[r.get(c) for c in COLUMNS] for r in rows]}
-    json_path.write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    write_site_json(rows)
 
     print(f"official rows: {len(off)}   FL rows: {len(fl)}")
     print(f"published: {matched}/{len(off)} matched to FL routes "
@@ -248,8 +292,25 @@ def main():
               f"checks for this exact exit code and stops the whole chain;"
               f" run this script directly and it exits the same way.")
         sys.exit(FL_NOT_READY_EXIT_CODE)
+
+    # The partial case: the newest week IS published, but a team that played
+    # it has no rows -- FL posts Monday night's routes later than Sunday's
+    # (2026 wk12: CAR/TB were still missing at the Tuesday 11 AM run). Not a
+    # reason to block the upload; run_weekly.py reads this file and decides
+    # whether the run should still end red.
+    played = {r["team"] for r in off if int(r["week"]) == newest and r["team"]}
+    have = {r["team"] for r in rows if int(r["week"]) == newest}
+    missing = sorted(played - have)
+    MISSING_TEAMS_PATH.write_text(json.dumps({"week": newest, "teams": missing}),
+                                  encoding="utf-8")
+    if missing:
+        print(f"\n*** WARNING: week {newest} is missing {', '.join(missing)} "
+              f"-- they played, but FL hasn't posted their routes yet. ***")
     print(f"\n{csv_path.name}  ({csv_path.stat().st_size/1024:.0f} KB)")
-    print(f"UPLOAD -> {json_path}  ({json_path.stat().st_size/1024:.0f} KB)")
+    for name in ("utilization_weekly.json", "utilization_weekly.json.gz",
+                 "utilization_version.json"):
+        path = DATA / name
+        print(f"UPLOAD -> {path}  ({path.stat().st_size/1024:.0f} KB)")
 
 
 if __name__ == "__main__":

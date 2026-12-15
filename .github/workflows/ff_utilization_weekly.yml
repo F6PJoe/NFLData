@@ -75,7 +75,7 @@ jobs:
 
       - name: Run weekly update (fetch, build, upload) -- unattended
         working-directory: ff_utilization
-        run: python run_weekly.py --yes
+        run: python run_weekly.py --yes --strict-after 10:30
 
       - name: Upload build outputs as artifact (for debugging)
         if: always()
@@ -84,6 +84,7 @@ jobs:
           name: usage-weekly-outputs
           path: |
             ff_utilization/data/utilization_weekly.json
+            ff_utilization/data/utilization_version.json
             ff_utilization/data/utilization_teaser_weekly.json
             ff_utilization/data/utilization_teaser_season.json
           retention-days: 7

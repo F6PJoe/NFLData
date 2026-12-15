@@ -381,7 +381,67 @@
     td.colSpan = 12; tr.appendChild(td); tbody.appendChild(tr);
   }
 
-  Promise.resolve(fetch("data/utilization_weekly_2025_wk1-2.json", {cache:"no-cache"}).then(function(r){if(!r.ok){throw new Error("HTTP "+r.status);}return r.json();}))
+  /* Data loading, fastest path first. The s2Member gateway sends the file
+     uncompressed and no-store, so without this every visit re-downloads
+     ~650 KB through PHP.
+       1. Fetch the tiny public version stamp (no stats in it).
+       2. If this browser already saved that exact version, use it -- no
+          gated download at all. Saved only in a member's own browser, and
+          this component only exists inside the paywall block.
+       3. Otherwise download the gzipped copy and unzip it here (~150 KB);
+          if the browser can't unzip, or the .gz is missing, take the plain
+          JSON. Save it under the stamp for next time.
+     Any failure in the stamp or the saved copy just falls through to the
+     network, so the worst case is the old behaviour, never stale data. */
+  var CACHE_KEY = "f6p_usage_data";
+  function readCache(ver) {
+    try {
+      var c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null");
+      return (c && ver && c.v === ver) ? JSON.parse(c.text) : null;
+    } catch (e) { return null; }
+  }
+  function writeCache(ver, text) {
+    if (!ver) { return; }
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({v: ver, text: text})); }
+    catch (e) { try { localStorage.removeItem(CACHE_KEY); } catch (e2) {} }
+  }
+  function getText(url) {
+    return fetch(url, {cache: "no-cache"}).then(function (r) {
+      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      return r.arrayBuffer();
+    }).then(function (buf) {
+      var b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+      /* gzip magic bytes. If the server already decoded it, the bytes are
+         plain JSON and are read as-is. */
+      if (b[0] === 0x1f && b[1] === 0x8b) {
+        var s = new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"));
+        return new Response(s).text();
+      }
+      return new TextDecoder().decode(buf);
+    });
+  }
+  function loadUsageData(verUrl, gzUrl, jsonUrl) {
+    return fetch(verUrl, {cache: "no-cache"})
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return (j && j.v) ? String(j.v) : null; },
+            function () { return null; })
+      .then(function (ver) {
+        var hit = readCache(ver);
+        if (hit) { return hit; }
+        function grab(url) {
+          return getText(url).then(function (text) {
+            var data = JSON.parse(text);
+            writeCache(ver, text);
+            return data;
+          });
+        }
+        return (typeof DecompressionStream === "function")
+          ? grab(gzUrl).catch(function () { return grab(jsonUrl); })
+          : grab(jsonUrl);
+      });
+  }
+
+  Promise.resolve(loadUsageData("data/utilization_version.json", "data/utilization_weekly.json.gz", "data/utilization_weekly.json"))
     .then(function (data) {
       ROWS = data.rows.map(function (r) {
         var o = {};

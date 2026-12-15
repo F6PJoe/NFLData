@@ -43,16 +43,20 @@ import argparse
 import csv
 import datetime
 import io
+import json
 import subprocess
 import sys
 import urllib.request
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 HERE = Path(__file__).resolve().parent
 
 # Must match build_published.py's own constant -- this is how run() below
 # tells "FL isn't ready yet, stop and wait" apart from an actual crash.
 FL_NOT_READY_EXIT_CODE = 3
+# Written by build_published.py on every run.
+MISSING_TEAMS_PATH = HERE / "data" / "missing_teams.json"
 
 
 def run(cmd, allow_exit_code=None):
@@ -103,6 +107,10 @@ def main():
                          "new week alone (see CLAUDE.md). Omit to auto-detect.")
     ap.add_argument("--yes", action="store_true",
                     help="skip the confirmation prompt and upload immediately")
+    ap.add_argument("--strict-after", metavar="HH:MM", default=None,
+                    help="from this US Eastern time on, end the run failed "
+                         "(after uploading) if any team that played the newest "
+                         "week is still missing FL routes")
     args = ap.parse_args()
 
     if args.year is None or args.weeks is None:
@@ -120,6 +128,13 @@ def main():
     run(["fetch_fantasylife_utilization.py", "--year", y, "--weeks", w])
     rc = run(["build_published.py", "--year", y, "--weeks", w],
              allow_exit_code=FL_NOT_READY_EXIT_CODE)
+    if rc == FL_NOT_READY_EXIT_CODE and args.strict_after and not past_et(args.strict_after):
+        # Same rule as the missing-teams check at the bottom: an early run
+        # stops quietly (nothing uploaded) and leaves the red X to the last run.
+        print(f"\nFantasyLife hasn't posted this week's routes yet -- nothing "
+              f"uploaded. Not failing the run before {args.strict_after} ET; "
+              f"the later scheduled run will retry.")
+        return
     if rc == FL_NOT_READY_EXIT_CODE:
         # By design, not a bug: the newest week's official-basis data exists
         # but FantasyLife hasn't posted that week's routes yet, so every
@@ -150,6 +165,24 @@ def main():
 
     run(["sftp_upload.py"])
     print("\nDone -- data built and uploaded.")
+
+    # A team that played but has no routes yet still gets uploaded without it
+    # (the rest of the week is worth publishing). Only the day's LAST scheduled
+    # run should go red over that, so earlier runs don't email a failure the
+    # later run is there to fix.
+    if args.strict_after and past_et(args.strict_after):
+        missing = json.loads(MISSING_TEAMS_PATH.read_text(encoding="utf-8"))
+        if missing["teams"]:
+            sys.exit(f"\nUPLOADED, BUT INCOMPLETE: week {missing['week']} has no "
+                     f"rows for {', '.join(missing['teams'])} -- FantasyLife "
+                     f"hasn't posted their routes yet. Re-run once it has.")
+
+
+def past_et(hhmm):
+    """True once the current US Eastern time is at or after HH:MM."""
+    h, m = (int(x) for x in hhmm.split(":"))
+    now = datetime.datetime.now(ZoneInfo("America/New_York"))
+    return (now.hour, now.minute) >= (h, m)
 
 
 if __name__ == "__main__":

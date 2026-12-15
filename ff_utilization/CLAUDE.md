@@ -723,9 +723,9 @@ toggle is removed entirely. `"both"` is local dev only.
   options are built from the weeks present, and the default is the newest week
   (~330-500 rows, not 6,000). Default sort is snaps descending — the one
   column comparable across RB/WR/TE.
-- **`fetch(url, {cache:"no-cache"})`** revalidates instead of pinning `?v=` in
-  the URL — a fresh upload is picked up with no code change, and an unchanged
-  file returns 304 rather than re-downloading.
+- **Loading goes through `loadUsageData()`** (see "Load speed" below) — the
+  old `fetch(url, {cache:"no-cache"})` never got a 304: the gateway answers
+  `no-store`, uncompressed, so every visit re-downloaded the whole file.
 - Raw and % sit side by side (no toggle). Sticky header and sticky player
   column, horizontal scroll, CSV export of the current filtered view.
 - Rows are built with `createElement`/`textContent` into a single
@@ -1197,6 +1197,34 @@ TD labels carry Rush/Rec because both groups share one header row and CSV.
   match a hand count from raw pbp.
 - New JSON columns are additive, so an older pasted `wp_page.html` keeps
   working against the new data; the switch only appears after re-pasting.
+
+## Load speed: gzipped file + browser-saved copy (2026-12-15)
+Measured logged in on the live page: the s2Member gateway served the 669 KB
+JSON as `application/octet-stream`, **no compression**, `Cache-Control:
+no-store`, `cf-cache-status: DYNAMIC` — ~0.9 s download every visit on a fast
+line (far worse on phones), plus one s2Member download count per page view.
+
+Fix, all keyed off three files `build_published.py` now writes:
+- `utilization_weekly.json` — plain, kept as fallback (and for any old paste).
+  Whole-number floats written as ints (`91.0` -> `91`; JS can't tell them
+  apart, so printed values are identical) and the constant `season` column
+  dropped from the JSON only (still in the CSV). SDD/LDD were never in it.
+- `utilization_weekly.json.gz` — same bytes gzipped (mtime=0, deterministic),
+  through the same gateway. The page unzips it with `DecompressionStream`;
+  it checks the gzip magic bytes first, so if a server ever decodes it en
+  route the plain bytes are still read correctly. ~140 KB vs ~590 KB.
+- `utilization_version.json` — PUBLIC, `{"v": sha1[:12], "week": N}`, no stats.
+  The page fetches it first; if `localStorage["f6p_usage_data"]` holds that
+  exact version it renders from there with **no gated download at all**.
+
+Every failure falls through to the network (no stamp -> never trust the saved
+copy; no .gz or no `DecompressionStream` -> plain JSON), so the worst case is
+the old behaviour, never stale data. **`sftp_upload.py` uploads the stamp
+LAST** (dict order, not sorted) so it never points at data not yet on the
+server. The one way to get stale data: data files updated on the server but
+the stamp not — i.e. running an upload from code that predates this change.
+Weekly percentages are NOT recomputed client-side to save space: Snap% from
+the gamebook differs from snaps/team_snaps on 3,944 of 4,418 rows.
 
 ## Open / next
 1. ~~Point the teaser CTA at the real join URL.~~ Done — `https://fantasysixpack.net/plans` + promo code F6PNFL26 text.
