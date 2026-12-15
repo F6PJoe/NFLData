@@ -35,8 +35,10 @@ and this tool only ever uses the rank -- a distinction that flips the
 conclusion.
 
 K_PRIOR = 100 plays, the backtested optimum (see backtest_prior_decay.py):
-the prior carries the rating in September and fades to a low single-digit
-weight by December without ever being switched off.
+the prior carries the rating in September and fades as real play piles up.
+From week 12 on it is switched off entirely (PRIOR_LAST_WEEK) -- by then it
+is worth ~10% and makes no measurable difference, so the published number
+is this season's play and nothing else.
 
 Rank convention matches the column it replaces: 1 = worst defense,
 32 = best, so higher is better, same as everywhere else on the sheet.
@@ -70,6 +72,17 @@ PRESEASON_FILE = "preseason_def_ranks.csv"
 # regularization rather than a preseason opinion -- removing it measurably
 # costs ranking accuracy.
 K_PRIOR = 100
+
+# The prior is switched OFF once the season has 12 weeks in the books.
+# Backtested 2021-25: a week-12 cutoff lands within 0.006 of keeping K=100
+# flat, which is well inside the noise, so it costs nothing measurable. It
+# is NOT moved earlier -- the prior does real work up to about week 11
+# (dropping it entirely costs 0.336 -> 0.326 across weeks 9-11) and it is
+# the whole rating in September, where going without is 0.045 against 0.220
+# at week 1. Joe's reason for the cutoff is presentation rather than
+# accuracy: by December the published number should be this season's play
+# and nothing else.
+PRIOR_LAST_WEEK = 12
 
 FIELDNAMES = ["Rank", "Team", "Rating", "EpaAllowed", "SuccessAllowed",
               "PreseasonRank", "Plays"]
@@ -117,8 +130,13 @@ def build_rows(plays, preseason):
     else:
         prior = pd.Series(0.0, index=g.index)
 
+    # Weeks completed so far, from the data itself rather than the calendar,
+    # so a backfill or a re-run of an old week behaves the same way.
+    weeks_done = int(plays["week"].max())
+    k = K_PRIOR if weeks_done < PRIOR_LAST_WEEK else 0
+
     n = g["Plays"]
-    rating = (observed * n + prior * K_PRIOR) / (n + K_PRIOR)
+    rating = (observed * n + prior * k) / (n + k) if k else observed
 
     out = pd.DataFrame({
         "Rating": rating, "EpaAllowed": g["EpaAllowed"],
@@ -130,9 +148,14 @@ def build_rows(plays, preseason):
     out = out.sort_values("Rating")
     out["Rank"] = range(1, len(out) + 1)
 
-    weight = float((n / (n + K_PRIOR)).mean())
-    print(f"Prior weight: observed play is {weight*100:.0f}% of the rating right now "
-          f"(k={K_PRIOR} plays, avg {n.mean():.0f} plays/team).")
+    if k:
+        weight = float((n / (n + k)).mean())
+        print(f"Prior weight: observed play is {weight*100:.0f}% of the rating right now "
+              f"(k={k} plays, avg {n.mean():.0f} plays/team).")
+    else:
+        print(f"Preseason prior OFF -- {weeks_done} weeks completed "
+              f"(cutoff is week {PRIOR_LAST_WEEK}). Rating is 2026 play only, "
+              f"avg {n.mean():.0f} plays/team.")
 
     rows = []
     for team, r in out.iterrows():
