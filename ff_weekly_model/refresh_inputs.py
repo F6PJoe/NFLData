@@ -124,8 +124,10 @@ def played_missing(path, year, team_cols):
         return None
     need = set()
     for g in csv.DictReader(open(os.path.join(DATA, "games.csv"), newline="", encoding="utf-8")):
+        # finished = played on an EARLIER day (2026-12-15: nfldata's games.csv had no week-14 scores Tuesday, so
+        # "has a result" said nothing was missing and the week-14 stats were never downloaded)
         if (g["season"] == str(year) and g["game_type"] == "REG" and int(g["week"]) < w_now
-                and (g.get("result") or "").strip() not in ("", "NA")):
+                and (g.get("gameday") or "9999") < datetime.date.today().isoformat()):
             need |= {(int(g["week"]), g["home_team"]), (int(g["week"]), g["away_team"])}
     have = set()
     with open(path, newline="", encoding="utf-8-sig") as fh:

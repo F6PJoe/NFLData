@@ -57,7 +57,10 @@ def check(year, week, lock=False, today=None):
     # the schedule: last week's finished games, this week's lines
     games = [r for r in _rows(os.path.join(DATA, "games.csv"))
              if r["season"] == str(year) and r["game_type"] == "REG"]
-    done_prev = {t for r in games if r["week"] == str(week - 1) and r["home_score"]
+    # finished = has a score OR was played on an earlier day (2026-12-15: games.csv had no week-14 scores on Tuesday,
+    # so this read "week 14 complete (0 teams)" while the stats file had no week 14 at all)
+    done_prev = {t for r in games if r["week"] == str(week - 1)
+                 and (r["home_score"] or (r.get("gameday") or "9999") < today.isoformat())
                  for t in (r["home_team"], r["away_team"])}
     this_wk = [r for r in games if r["week"] == str(week)]
     first_day = min((datetime.date.fromisoformat(r["gameday"]) for r in this_wk), default=today)
