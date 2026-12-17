@@ -318,3 +318,34 @@ columns fresh each time rather than assuming a fixed row order, running
 different point in the sequence wouldn't actually break anything — it's
 just simplest to reason about as the last step, so that's the documented
 order.
+
+## build_preview.py — advance look at a future week
+Writes a future week to its own tab (`Week 16 Preview`, `Week 17 Preview`),
+leaving the Live tab alone. Built 2026-12-16 for playoff planning.
+
+What exists for a future week, checked live rather than assumed:
+
+| column | wk 16 | wk 17 | why |
+|---|---|---|---|
+| Team / Opp | ✓ | ✓ | nflverse carries the whole season |
+| Imp (Vegas) | ✓ | ✗ | books post roughly two weeks out |
+| Def Rating | ✓ | ✓ | season-to-date, same for any week |
+| Opp Off EPA | ✓ | ✓ | season-to-date, opponent-based |
+| Pressure | ✓ | ✓ | season-to-date, opponent-based |
+| ECR | ✗ | ✗ | FantasyPros publishes week by week |
+| Proj (Yahoo) | ✓ | ✓ | `S_PW_<week>` offers ~2 weeks ahead |
+
+Anything unavailable is blank and named in a note at M1 on the tab, so the
+board never implies it knows something it doesn't.
+
+**A preview SCORE is not comparable to a Live SCORE** — it sums fewer
+columns, so the numbers are smaller. Ranking *within* a preview tab is the
+usable part. Two more things it is not:
+- **No Subvertadown adjustment.** That sheet is one current-week grid with
+  no week column, so there's nothing to read for a future week. Proj is raw
+  Yahoo, which is why it won't match Live's Proj for the same team.
+- **Rost%/Start% are today's ownership**, not a forecast.
+
+Preview tabs are standalone: no push script writes to them, nothing in
+run_all.py or run_frequent.py touches them, and they go stale unless
+rebuilt. Re-run the script to refresh one.
