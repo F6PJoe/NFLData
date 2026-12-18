@@ -69,7 +69,15 @@ def check(year, week, lock=False, today=None):
     if not this_wk:
         stale("games + lines", f"no week {week} games in games.csv")
     elif no_line:
-        (stale if lock else warn)("games + lines", f"no betting line yet: {', '.join(no_line)}")
+        # a lock needs lines only for TODAY's games (2026-12-17: nfldata had no Sunday lines on Thursday, and this
+        # stopped the TNF lock over games three days away); later games are a warning
+        today_s = today.isoformat()
+        now_ = [f"{r['away_team']}@{r['home_team']}" for r in this_wk
+                if (not r["spread_line"] or not r["total_line"]) and r["gameday"] <= today_s]
+        if lock and now_:
+            stale("games + lines", f"no betting line for today's game(s): {', '.join(now_)}")
+        else:
+            warn("games + lines", f"no betting line yet: {', '.join(no_line)}")
     else:
         ok("games + lines", f"{len(this_wk)} games, all with lines")
 
