@@ -25,6 +25,10 @@ def main():
     ap.add_argument("--week", type=int, required=True)
     # Joe 2026-12-14: "for the rankings files I only need half PPR" -- PPR / STD only when asked for
     ap.add_argument("--formats", default="HALF", help="comma list of HALF, PPR, STD (default HALF)")
+    # Joe 2026-12-16: "I need the create rankings file to read from the google sheet" -- the "Weekly Football
+    # Projections" sheet's Projections tab (the full projections with his calls, written by every rerun / Quick
+    # preview / lock); the local file only if the sheet is for another week or can't be read
+    ap.add_argument("--source", choices=("sheet", "file"), default="sheet")
     a = ap.parse_args()
     fmts = [x.strip().upper() for x in a.formats.split(",") if x.strip()]
     Y, W = a.year, a.week
@@ -32,7 +36,16 @@ def main():
     import requests, site_exports as se, weekly_freshness as wf
     out = os.path.join(HERE, "site_rankings", f"{Y}-wk{W:02d}")
     os.makedirs(out, exist_ok=True)
-    rows = list(csv.DictReader(open(os.path.join(HERE, "data", f"projections_{Y}_wk{W:02d}.csv"), encoding="utf-8")))
+    rows = None
+    if a.source == "sheet":
+        import model_source as ms
+        got = ms._from_sheet(Y, W)
+        if got:
+            rows, _, label = got
+            print(f"  projections from {label}")
+    if rows is None:
+        rows = list(csv.DictReader(open(os.path.join(HERE, "data", f"projections_{Y}_wk{W:02d}.csv"), encoding="utf-8")))
+        print(f"  projections from the local file projections_{Y}_wk{W:02d}.csv")
     f = lambda v: float(v or 0)
     pts = lambda r, s: f(r["half_ppr"]) + {"HALF": 0, "PPR": .5, "STD": -.5}[s] * f(r["rec"])
 

@@ -69,6 +69,20 @@ def _roster_status(year, week=None):
     return {p: s for p, (s, _) in out.items()}
 
 
+def _roster_status_week(year, week=None):
+    """pid -> the week of his latest roster row at or before `week` (see _roster_status)."""
+    path = os.path.join(DATA, f"roster_{year}.csv")
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            pid, wk = r.get("gsis_id"), int(r.get("week") or 0)
+            if pid and (week is None or wk <= week) and wk >= out.get(pid, -1):
+                out[pid] = wk
+    return out
+
+
 def _roster_team(year, week=None):
     """pid -> team of his latest roster row at or before `week`."""
     path = os.path.join(DATA, f"roster_{year}.csv")
@@ -323,6 +337,17 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
     snaps, snap_week = _last_week_snaps(year, week)
     depth_rank = depth_rank or {}
     review = review or {}
+    status_wk = _roster_status_week(year, week)
+
+    def played_since(pid):
+        """STALE RESERVE STATUS (2026-12-17, Joe: "tracy played last week. so he is not on IR"): nflverse's weekly
+        roster still had Tyrone Tracy (NYG) as RES for wks 13-14 after he played wk14. A reserve / non-playable
+        status counts only if it is NEWER than his team's last game; if he took offensive snaps in that game and
+        the roster row is from that week or earlier, it is outdated. A new IR placement still blocks him through
+        the injury report, Sleeper and ESPN below."""
+        tm_ = candidates.get(pid)
+        lw = snap_week.get(tm_) if snap_week else None
+        return bool(lw and snaps.get(tm_, {}).get(pid, 0) > 0 and status_wk.get(pid, 0) <= lw)
 
     # who is gone for a reason that has nothing to do with the rotation check,
     # so that everyone behind them moves up a slot before it runs
@@ -332,6 +357,8 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         rep = report.get(pid, "")
         tag = "" if rep else tags.get(pid, ("", ""))[0]
         if st and st not in PLAYABLE_STATUS and off_reserve(pid):
+            st = None
+        if st and st not in PLAYABLE_STATUS and played_since(pid):
             st = None
         # a roster row from ANOTHER team is stale: he has moved since (Kendre Miller: "CUT" by NO,
         # then signed by DAL -- 2026-11-12, Joe: "it needs to ... know if they were picked up again")
@@ -389,6 +416,8 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         # off reserve (see off_reserve above); Out / Doubtful are handled just
         # below either way
         if st and st not in PLAYABLE_STATUS and off_reserve(pid):
+            st = None
+        if st and st not in PLAYABLE_STATUS and played_since(pid):
             st = None
         if st and st not in PLAYABLE_STATUS:
             mult[pid] = 0.0

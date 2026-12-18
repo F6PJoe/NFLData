@@ -397,6 +397,11 @@ def load(year, week):
                     continue
             if mult != 1.0 or raw:
                 out[pid] = mult
+            # A ROLE IS A PLAY (2026-12-17, Joe: "make a role as play automatically"): a role with a blank Call
+            # means he plays -- it overrides a stale roster status / tag instead of being ignored (Tracy NYG wk15:
+            # RB2 dropped as "not projected", and the slot fell to the fullback)
+            elif (r.get("role") or "").strip():
+                out[pid] = 1.0
     return out, problems
 
 

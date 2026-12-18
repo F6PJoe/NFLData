@@ -177,6 +177,9 @@ def main():
         review_book.set_last_run("laptop QUICK PREVIEW", "OK -- main projections only; run the full rerun "
                                  "when your calls are final" if ok else "finished with problems -- see the laptop window")
         ok = run("review workbook", "review_book.py", "--year", ys, "--week", ws, "--no-model-run") and ok
+        # the "Weekly Football Projections" sheet too, so the rankings files (site_rankings_export.py, which reads
+        # it) use these numbers (Joe 2026-12-16); never fails the run
+        run("projections sheet", "projections_gsheet.py", "--year", ys, "--week", ws, "--what", "laptop QUICK PREVIEW")
         print("\n  " + ("QUICK PREVIEW DONE -- the sheet's 'With calls' numbers are updated. Run the full "
                         "'Rerun projections.bat' when your calls are final." if ok
                         else "FINISHED WITH PROBLEMS -- see above.") + "\n")
