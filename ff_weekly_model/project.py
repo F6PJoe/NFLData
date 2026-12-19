@@ -228,6 +228,19 @@ NEW_QB_MIN_ATT = None
 NEW_QB_UP_ONLY = None   # 1 = only when the QB's own yards beat the receivers' (an upgrade, e.g. Cousins for Wentz)
 _NEWQB_PREV = {}    # team -> (last season's team pass attempts, {QB: his attempts for that team})
 _NEWQB_CAREER = {}  # QB -> attempts on record (prior seasons loaded + this season)
+# LOW-HISTORY STARTING QB (test, 2026-12-18, Joe on Quinn Ewers JAX wk15: model alone 17.0 -- 1.56 pass TDs, 226
+# yds, 5.3 carries -- vs sites 12.4; "I don't think Ewers should be given what the model is giving him"). A team's
+# starting QB with fewer than NEWQB_CAREER_ATT[i] career pass attempts before this game gets his passing yards and
+# TDs x NEWQB_PASS_MULT[i] (his receivers take the difference, like the QB passing % cell) and his carries x
+# NEWQB_CAR_MULT[i]. Backtest bias, starting QBs under 100 career attempts: pass TD +.20/+.07/+.15, pass yds
+# +1.5/+13.4/+18.1 (2024/25/26); 100-400: pass yds +13.4/+10.3/+5.9. A sheet call on him wins. None = off.
+# ADOPTED 2026-12-18 (Joe: "yes turn it on"): under 100 career attempts, passing x0.85 -- ALL +.0027/-.0109/-.0021
+# (QB +.0162/-.0263/-.0077, TE -.0022/-.0057/-.0205). A 100-400 tier and a carry cut both made 2026 worse.
+NEWQB_CAREER_ATT = (100.0,)
+NEWQB_PASS_MULT = (0.85,)
+NEWQB_CAR_MULT = None       # e.g. (1.0, 1.0)
+_QB_ATT_WK = {}             # QB -> {(year, week): pass attempts}, 4 seasons back (NEWQB rule)
+_QB_YEAR = [0]
 # WEATHER ON PASSING EFFICIENCY (2026-10-07). WR yards per target 2023-25:
 # wind under 10 mph 7.94, 10-14 mph 7.45 (-6%), 15+ mph 7.27 (-8.5%); outdoor
 # under 40F 7.59 vs 7.70 at 40-69F (-1.5%). Passing yards (QB and receivers)
@@ -5874,6 +5887,36 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
     # already projected for. Rushing TDs, yards and volume are unchanged.
     # QB PASSING % (review sheet, 2026-12-02): his passing yards and TDs x the call; his team's receivers'
     # receiving yards / TDs take the difference by their own share, so the team still adds up
+    if NEWQB_CAREER_ATT and NEWQB_PASS_MULT:
+        st_by_tm = {}
+        for p_ in out:
+            if pos.get(p_) == "QB" and p_ in qraw:
+                tm_ = qraw[p_][0]
+                if tm_ not in st_by_tm or out[p_].get("pass_att", 0) > out[st_by_tm[tm_]].get("pass_att", 0):
+                    st_by_tm[tm_] = p_
+        yr_ = _QB_YEAR[0]
+        for tm_, p_ in st_by_tm.items():
+            if p_ in _QB_PPCT or p_ in _QB_PTD or out[p_].get("pass_att", 0) < 15:
+                continue
+            car_att = sum(a_ for (y_, w_), a_ in (_QB_ATT_WK.get(p_) or {}).items() if (y_, w_) < (yr_, week))
+            for i_, lim_ in enumerate(NEWQB_CAREER_ATT):
+                if car_att < lim_:
+                    f_ = NEWQB_PASS_MULT[i_]
+                    rec_ = [p for p in out if p in raw and raw[p][0] == tm_]
+                    for qk_, rk_ in (("pass_yds", "rec_yds"), ("pass_td", "rec_td")):
+                        d_ = out[p_].get(qk_, 0.0) * (f_ - 1)
+                        out[p_][qk_] = max(out[p_].get(qk_, 0.0) + d_, 0.0)
+                        tot_ = sum(out[p].get(rk_, 0.0) for p in rec_)
+                        if tot_ > 0:
+                            for p in rec_:
+                                out[p][rk_] = max(out[p].get(rk_, 0.0) + d_ * out[p].get(rk_, 0.0) / tot_, 0.0)
+                    if NEWQB_CAR_MULT and NEWQB_CAR_MULT[i_] != 1.0:
+                        cf_ = NEWQB_CAR_MULT[i_]
+                        for k_ in ("rush_att", "rush_yds", "rush_td"):
+                            out[p_][k_] = out[p_].get(k_, 0.0) * cf_
+                    if _DEBUG_PIDS and p_ in _DEBUG_PIDS:
+                        print(f"  [debug {p_}] low-history QB: {car_att:.0f} career att -> passing x{f_}")
+                    break
     for pid, f_ in _QB_PPCT.items():
         if pid not in out or pos.get(pid) != "QB" or pid not in qraw or f_ <= 0:
             continue
@@ -5975,7 +6018,7 @@ def main():
         if k == "SAME_LINEUP_XTGT":
             globals()[k] = None if v == "None" else tuple(float(x) if i != 1 else x for i, x in enumerate(v.split("/")))
             continue
-        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR", "QB_OWN_STARTS", "HALF_LIFE_LATE"):     # 0.5/4 | 3/0.04
+        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR", "QB_OWN_STARTS", "HALF_LIFE_LATE", "NEWQB_CAREER_ATT", "NEWQB_PASS_MULT", "NEWQB_CAR_MULT"):     # 0.5/4 | 3/0.04
             globals()[k] = None if v == "None" else tuple(float(x) for x in v.split("/"))
             continue
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3
@@ -6187,6 +6230,15 @@ def main():
                                                     args.week if args.live else None))
 
     # --- quarterback layer
+    _QB_YEAR[0] = args.year
+    if NEWQB_CAREER_ATT:
+        _QB_ATT_WK.clear()
+        for y_ in range(args.year - 4, args.year + 1):
+            for r_ in load_players(y_) if os.path.exists(os.path.join(DATA, f"stats_player_week_{y_}.csv")) else []:
+                if r_["position"] == "QB":
+                    d_ = _QB_ATT_WK.setdefault(r_["player_id"], {})
+                    k_ = (y_, int(r_["week"]))
+                    d_[k_] = d_.get(k_, 0.0) + num(r_["attempts"])
     qb_patt, qb_ratt = qb_shares_by_week(cur_rows, teams_cur, record_team=True)
     qb_patt_p, qb_ratt_p = qb_shares_by_week(prev_rows, teams_prev)
     if NEW_QB_W is not None:

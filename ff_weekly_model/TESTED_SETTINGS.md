@@ -2212,3 +2212,15 @@ players wk14). Backtest on the flagged player-weeks (c27 dumps), TD error model 
 TD exception list (model + his own TD misses so far / (games + k), |adj| >= .1, 4+ games): TD error worse every season
   k 4 .648->.668 / .655->.690 / .631->.662;  k 8 .665->.674 / .667->.694 / .620->.641;  k 16 .651->.653 / .716->.732 / .628->.651
 Season-to-date TD over / under-performance does not carry into the next game beyond what the model has. Not built.
+
+## Low-history starting QB (NEWQB_*), 2026-12-18 (Joe on Ewers JAX wk15: model alone 17.0 vs sites 12.4)
+Starting QBs (20+ projected att) by career pass attempts before the game, bias proj - actual: under 100 att pass TD
++.20/+.07/+.15, pass yds +1.5/+13.4/+18.1; 100-400 pass yds +13.4/+10.3/+5.9, TDs ~0; carries mixed.
+vs fresh baseline, ALL (QB):
+  a  <100 x.88, 100-400 x.95   +.0048/-.0116/+.0015 (QB +.0204/-.0213/-.0031)  2026 worse
+  b  <100 x.85 only            +.0027/-.0109/-.0021 (QB +.0162/-.0263/-.0077; TE -.0022/-.0057/-.0205) net -.0103
+     -- passes the standard; ALL rank -1.2/+3.3/-3.9. Changed QB-weeks 22/36/20: 6.68->7.12, 8.10->7.84, 7.24->6.94
+  c  <100 x.85, 100-400 x.93   +.0060/-.0129/+.0033  2026 worse
+  d  a + carries x.8 under 100 +.0056/-.0124/+.0012  2026 worse
+Live wk15 model-only with b: Ewers 17.0 -> 14.7 (86 career att), Beck ARI 15.5 -> 13.2; JAX / ARI receivers down
+~10%. ADOPTED b 2026-12-18 (Joe: "yes turn it on").
