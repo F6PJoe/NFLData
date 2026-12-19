@@ -76,6 +76,23 @@ def official_inactives(year, week, started):
     return out, posted
 
 
+def names_starter(headline, player):
+    """True when the headline says THIS player is starting / taking over (2026-12-18: "Quinn Ewers to start for Jags
+    after Trevor Lawrence is ruled out" was tagged OUT for both men and switched Ewers OUT; 2026-11-05 the same with
+    Wentz / Murray). The OUT in such a headline belongs to the other player."""
+    import re
+    h = (headline or "").lower()
+    last = (player or "").lower().replace(" jr.", "").replace(" iii", "").replace(" ii", "").split()
+    if not last or not h:
+        return False
+    nm = re.escape(last[-1])
+    return bool(re.search(nm + r"\W+(?:\w+\W+){0,2}?(?:to start|will start|starts|starting|gets the start|"
+                          r"to get the start|named (?:the )?starter|takes over|to take over|in line to start)", h)
+                or re.search(r"(?:to start|will start|named starter)\W+(?:qb|quarterback|rb|running back)?\W*(?:\w+\W+)?" + nm, h)
+                or re.search(r"(?:task|tasks|turn to|turns to|go with|goes with|going with|hand(?:s)? the keys to|"
+                             r"next man up|replaced by|replace(?:s|d)? (?:him )?with)\W+(?:qb |quarterback )?(?:\w+\W+)?" + nm, h))
+
+
 def out_why(tm, posted):
     """The note for a player listed out: the game-day list, or (no list yet)
     the injury report."""
@@ -175,6 +192,8 @@ def main():
     with open(os.path.join(DATA, f"news_{args.year}.csv"), newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
             t = set((r.get("tags") or "").split())
+            if names_starter(r.get("headline", ""), r.get("player", "")):
+                continue
             if r["published"] >= since_s and t & {"OUT", "IR"} and not t & {"RETURN"}:
                 if r["player_id"] not in fresh or r["published"] > fresh[r["player_id"]]["published"]:
                     fresh[r["player_id"]] = r
