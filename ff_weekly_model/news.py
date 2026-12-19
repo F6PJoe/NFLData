@@ -145,11 +145,21 @@ def load(year):
         return list(csv.DictReader(fh))
 
 
+DEF_POS = {"LDE", "RDE", "DE", "LDT", "RDT", "DT", "NT", "WLB", "SLB", "MLB", "LILB", "RILB", "ILB", "OLB", "LB",
+           "LCB", "RCB", "CB", "NB", "FS", "SS", "S", "DB", "DL", "EDGE"}
+
+
 def update(year, quiet=False):
     """Pull every feed, append new player-tagged items. -> number added."""
     ids = espn_to_gsis(year)
     have = load(year)
     seen = {(r["article_id"], r["player_id"]) for r in have}
+    # DEFENDERS (2026-12-16, Joe: IDP should read news like offense does) -> their own file, news_idp_<yr>.csv,
+    # so nothing that reads the offense news (late_news, player_log, the review workbook) sees them
+    dpath = os.path.join(DATA, f"news_idp_{year}.csv")
+    have_d = list(csv.DictReader(open(dpath, encoding="utf-8"))) if os.path.exists(dpath) else []
+    seen_d = {(r["article_id"], r["player_id"]) for r in have_d}
+    new_d = []
     session = requests.Session()
     session.headers["User-Agent"] = "Mozilla/5.0"
     new = []
@@ -169,9 +179,19 @@ def update(year, quiet=False):
                 if not hit:
                     continue
                 gsis, name, tm, pos = hit
-                if pos not in ("QB", "RB", "WR", "TE"):
-                    continue
                 key = (str(a.get("id")), gsis)
+                if pos not in ("QB", "RB", "WR", "TE"):
+                    if pos in DEF_POS and key not in seen_d:
+                        seen_d.add(key)
+                        last_d = (c.get("description") or name).split()[-1].lower().strip(".")
+                        new_d.append({"published": et(a.get("published")), "player_id": gsis,
+                                      "player": c.get("description") or name, "team": tm, "pos": pos,
+                                      "tags": " ".join(tags_about(a.get("headline"), a.get("description"), last_d)),
+                                      "headline": a.get("headline", ""),
+                                      "description": (a.get("description") or "").replace("\n", " "),
+                                      "article_id": key[0],
+                                      "link": ((a.get("links") or {}).get("web") or {}).get("href", "")})
+                    continue
                 if key in seen:
                     continue
                 # tags only when the story is ABOUT him (his last name in the
@@ -189,6 +209,11 @@ def update(year, quiet=False):
                             "article_id": key[0],
                             "link": ((a.get("links") or {}).get("web") or {}).get("href", "")})
         time.sleep(0.2)
+    rows_d = sorted(have_d + new_d, key=lambda r: r["published"], reverse=True)
+    with open(dpath, "w", newline="", encoding="utf-8") as fh:
+        w = csv.DictWriter(fh, fieldnames=FIELDS)
+        w.writeheader()
+        w.writerows(rows_d)
     rows = sorted(have + new, key=lambda r: r["published"], reverse=True)
     with open(os.path.join(DATA, f"news_{year}.csv"), "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=FIELDS)
