@@ -281,13 +281,17 @@ def _signed_news(year, days=6):
     return {pid for pid, r in newest.items() if "SIGNED" in r["tags"].split() and r["published"] >= since}
 
 
-def _cut_news(year, days=21):
-    """player_id -> the team that cut him (his newest news item is a CUT, within `days`)."""
+def _cut_news(year, days=None):
+    """player_id -> (team that cut him, date) when his newest CUT / SIGNED / TRADE news item is a CUT (within `days`
+    if set). 2026-12-19 (Joe: "marquise brown is no longer on the eagles"): a 21-day limit let Hollywood Brown, cut by
+    PHI 2026-11-13, back onto the Eagles' wk15 projections. No limit now -- build() keeps a cut only until he plays a
+    game for that team again (_played_for_after)."""
     import datetime
     path = os.path.join(DATA, f"news_{year}.csv")
     if not os.path.exists(path):
         return {}
-    since = (datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+    since = ((datetime.datetime.now() - datetime.timedelta(days=days)).strftime("%Y-%m-%d %H:%M")
+             if days else "0000")
     newest = {}
     with open(path, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
@@ -296,8 +300,24 @@ def _cut_news(year, days=21):
                 continue
             if r["player_id"] not in newest or r["published"] > newest[r["player_id"]]["published"]:
                 newest[r["player_id"]] = r
-    return {pid: r["team"] for pid, r in newest.items()
+    return {pid: (r["team"], r["published"][:10]) for pid, r in newest.items()
             if "CUT" in r["tags"].split() and r["published"] >= since}
+
+
+def _played_for_after(year, pid, team, day):
+    """True when he has a stat line for `team` in a game played after `day` (YYYY-MM-DD) -- re-signed and playing."""
+    gpath, spath = os.path.join(DATA, "games.csv"), os.path.join(DATA, f"stats_player_week_{year}.csv")
+    if not (os.path.exists(gpath) and os.path.exists(spath)):
+        return False
+    gd = {}
+    for g in csv.DictReader(open(gpath, newline="", encoding="utf-8")):
+        if g["season"] == str(year):
+            gd[(int(g["week"]), g["home_team"])] = gd[(int(g["week"]), g["away_team"])] = g["gameday"]
+    for r in csv.DictReader(open(spath, newline="", encoding="utf-8")):
+        if r.get("player_id") == pid and r.get("team") == team and gd.get((int(r["week"]), team), "") > day:
+            return True
+    return False
+
 
 
 def build(year, week, *, candidates, depth_rank=None, review=None, positions=None):
@@ -444,7 +464,8 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         # CUT in the news by this team in the last 3 weeks (news.py CUT tag) -- the weekly roster
         # file can lag a Saturday cut by days (Kendre Miller NO, cut 2026-11-07, projected as the
         # lead back on Sunday). Joe's sheet call still wins below.
-        if cut_news.get(pid) == candidates[pid]:
+        if (cut_news.get(pid, (None,))[0] == candidates[pid]
+                and not _played_for_after(year, pid, candidates[pid], cut_news[pid][1])):
             mult[pid] = 0.0
             reason[pid] = "news: cut by his team"
             continue
