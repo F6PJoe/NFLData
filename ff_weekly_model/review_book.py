@@ -218,7 +218,8 @@ def _final_rate(v_):
     runs = (_num(v_.get("nonqb_rush")) or 0) + (_num(v_.get("qb_rush")) or 0)
     if not att:
         return None
-    db = att / 0.934
+    sk = _num(v_.get("sack_rate"))          # the team's own sack rate (2026-12-18: SEA 46 entered showed 45 at 6.6%)
+    db = att / (1 - sk) if sk and 0 < sk < 0.3 else att / 0.934
     return round(100 * db / (db + runs))
 
 
@@ -1223,7 +1224,9 @@ def build(year, week, run_model=True):
                     c.font = BF
                     c.alignment = WRAP if name in ("Last 3 games", "News", "Practice", "Status", "Flag", "Ours / consensus") else TOP
                     if isinstance(val, float):
-                        c.number_format = "0.0"
+                        # 2026-12-18: Set TDs 0.75 showed as "0.8" (Joe typed .8, the cell held 0.75) -- the green
+                        # input cells show what was typed, two decimals
+                        c.number_format = "0.00" if name in QB_COLS else "0.0"
                 for name in ("Change", "Car chg", "Tgt chg"):
                     val = vals.get(name)
                     if isinstance(val, float) and abs(val) >= 0.05:

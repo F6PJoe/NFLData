@@ -4306,6 +4306,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             "rush_td": tds * (1 - ptf) * (1 - lg["qb_rush_td_frac"]),
             # the 21% of rushing TDs taken OUT of the backfield belongs to QBs
             "qb_rush_td": tds * (1 - ptf) * lg["qb_rush_td_frac"],
+            "sack_rate": sack_,      # for the Teams tab's model pass rate (2026-12-18: SEA 46 entered, shown 45)
         }
         if TD_TOTAL_W and tm in _wk_tot and _avg_tot:
             tp_ = team_proj[tm]
@@ -7005,12 +7006,12 @@ def main():
                     if pos.get(pid_) == "QB":
                         qpa_[active.get(pid_)] = qpa_.get(active.get(pid_), 0.0) + v_.get("pass_att", 0.0)
                 w.writerow(["team", "plays", "pass_att", "targets", "nonqb_rush", "qb_rush", "qb_pass_att",
-                            "pass_td", "rush_td", "qb_rush_td"])
+                            "pass_td", "rush_td", "qb_rush_td", "sack_rate"])
                 for tm_, tp_ in sorted(_LAST_TEAM.items()):
                     w.writerow([tm_] + [round(tp_.get(k, 0.0), 2) for k in
                                         ("plays", "pass_att", "targets", "nonqb_rush", "qb_rush")]
                                + [round(qpa_.get(tm_, 0.0), 2)]
-                               + [round(tp_.get(k, 0.0), 3) for k in ("pass_td", "rush_td", "qb_rush_td")])
+                               + [round(tp_.get(k, 0.0), 3) for k in ("pass_td", "rush_td", "qb_rush_td", "sack_rate")])
         with open(dest, "w", newline="", encoding="utf-8") as fh:
             w = csv.writer(fh)
             w.writerow(["player_id", "player", "pos", "team", "half_ppr",
