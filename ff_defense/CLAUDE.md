@@ -231,6 +231,15 @@ anything a script can detect.
 The `drive.metadata.readonly` scope existed only for that check and is
 gone; this fetcher needs Sheets read-only and nothing else.
 
+**It reads with retries, for the same reason.** Because the sheet is
+formula-driven, while those formulas recalculate its cells go blank or show
+`#N/A` — every row fails to parse and the fetch reports **zero** teams. That
+took down the 5am run of 2026-12-20, and the sheet was complete and correct
+again by the time anyone looked. Three attempts with 5s/10s backoff ride it
+out. A genuinely empty sheet still fails after the last attempt, and
+`push_proj_to_sheet.py` falls back to raw Yahoo — so the board degrades to
+a plain projection rather than breaking.
+
 **General lesson for this repo:** `modifiedTime` is a valid freshness
 signal only for a file a human edits directly. For any sheet driven by
 IMPORTRANGE / VLOOKUP / FILTER against another source, it reports when the

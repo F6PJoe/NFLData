@@ -36,6 +36,7 @@ Requires: google-api-python-client, google-auth
 
 import argparse
 import csv
+import time
 from pathlib import Path
 
 from current_week import teams_playing
@@ -67,25 +68,47 @@ def main():
     creds = Credentials.from_service_account_file(SERVICE_ACCT, scopes=SCOPES)
     sheets = build("sheets", "v4", credentials=creds, cache_discovery=False).spreadsheets()
 
-    rows = sheets.values().get(
-        spreadsheetId=SOURCE_SHEET_ID, range=f"{SOURCE_TAB}!A1:D40"
-    ).execute().get("values", [])
+    def read_once():
+        rows = sheets.values().get(
+            spreadsheetId=SOURCE_SHEET_ID, range=f"{SOURCE_TAB}!A1:D40"
+        ).execute().get("values", [])
+        parsed = []
+        for r in rows:
+            if len(r) < 3 or not r[1]:
+                continue
+            try:
+                adj = float(r[2])
+            except ValueError:
+                continue      # header, blank, or a formula mid-recalc (#N/A)
+            parsed.append({"Team": normalize(r[1]), "Adjustment": adj,
+                           "Rank": r[3] if len(r) > 3 else ""})
+        return parsed
 
-    out = []
-    for r in rows:
-        if len(r) < 3 or not r[1]:
-            continue
-        try:
-            adj = float(r[2])
-        except ValueError:
-            continue          # header or stray row -- the sheet has none today
-        out.append({"Team": normalize(r[1]), "Adjustment": adj,
-                    "Rank": r[3] if len(r) > 3 else ""})
-
+    # Retry an empty or short read. This sheet is built from VLOOKUPs and
+    # FILTERs against Subvertadown's other sheets, so while those recalculate
+    # its cells go blank or show #N/A -- every row fails to parse and the
+    # fetch reports zero teams. That is exactly what happened on the 5am run
+    # of 2026-12-20: nothing parsed, and the sheet was complete and correct
+    # again by the time anyone looked. A few seconds of backoff rides that
+    # out. If it really is empty, this still fails after the last attempt and
+    # push_proj_to_sheet.py falls back to raw Yahoo.
     expected = teams_playing()
+    out = []
+    for attempt in range(3):
+        out = read_once()
+        if len(out) >= expected:
+            break
+        if attempt < 2:
+            wait = 5 * (attempt + 1)
+            print(f"[retry] parsed {len(out)} of {expected} expected teams -- "
+                  f"the sheet may be recalculating. Attempt {attempt + 1}/3, "
+                  f"waiting {wait}s.")
+            time.sleep(wait)
+
     if len(out) < expected:
         raise SystemExit(f"Only parsed {len(out)} teams -- expected {expected} "
-                         f"playing this week. Has the sheet's layout changed?")
+                         f"playing this week, after 3 attempts. Sheet empty, "
+                         f"still recalculating, or its layout changed.")
 
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDNAMES)
