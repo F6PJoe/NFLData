@@ -2224,3 +2224,46 @@ vs fresh baseline, ALL (QB):
   d  a + carries x.8 under 100 +.0056/-.0124/+.0012  2026 worse
 Live wk15 model-only with b: Ewers 17.0 -> 14.7 (86 career att), Beck ARI 15.5 -> 13.2; JAX / ARI receivers down
 ~10%. ADOPTED b 2026-12-18 (Joe: "yes turn it on").
+
+## Ceiling / floor in the RANKINGS order (2026-12-23, Joe: "if a player has a much higher ceiling than somebody he is
+## close to ... he gets pushed over that player") -- FAILS as proposed; TE hint the other way
+Rank = projection x (1 + a x (own ceiling - own floor drop)), own = past misses above / below projection, walk-forward,
+shrunk 6 games. FP-style gap (bt2.week_gap: ECR top N + actual top N, average points for each finish), t60_b dumps, weeks
+2-17 / 2-17 / 2-13. Change per week, minus = better, 2024 / 2025 / 2026:
+  as proposed a +.25  QB +1.4/+1.7/-0.1  RB +1.0/+2.2/+0.6  WR +1.9/+0.4/+3.1  TE +0.7/+1.3/+0.9; +.5 worse still
+  opposite   a -.25   QB +0.6/+0.7/+0.6  RB +0.6/-1.9/-0.2  WR +0.6/+0.8/-4.1  TE -1.1/-1.5/-1.7 (weeks 9-6/12-3/6-5)
+Ceiling only, swing width, TD share, yds/target, QB rush share: no setting held up on the season left out, except TE.
+Close pairs (within 1 pt, both 6+): bigger past ceiling scores more QB 56/55/60%, RB 55/48/49, WR 51/49/44, TE 52/48/41.
+Locked 2026 finals wks 3-13 vs FP ECR, gap per week: QB 188.0 / 186.4, RB 291.3 / 292.3, WR 442.6 / 439.8, TE 148.9 / 153.0.
+
+## Our order vs the best FP experts (2026-12-23, Joe: "yes") -- no missing piece found in our own data
+Best 5 rankers per position, picked on the OTHER weeks, blended; FP-style gap per week. Locked 2026 finals wks 3-13, ours /
+best 5 / ECR / half-half: QB 188.0/186.8/186.4/187.0, RB 291.3/291.0/292.3/288.8, WR 442.6/438.1/439.8/440.5, TE
+148.9/152.7/153.0/150.2. When they differ from us by 1+ pts of rank value, share of the difference that was real (finals):
+WR experts higher +.56 (n 196; backtest +.49/+.15/+.36), RB higher +.31 / lower +.26 (backtest +.11/.43/.28, +.24/.23/.26), QB ~.1.
+Their differences lean toward season average (r .2-.5), but pulling our projections toward season average, last 3 games or last
+season (both ways, or up only) made the gap worse at nearly every position and strength; nothing passed held-out. Not built.
+
+## This week's simulated floor / ceiling as a TIEBREAKER in the rankings (2026-12-23, Joe: Jefferson 13.4 with 9.5 / 20.1
+## over Flowers 13.4 with 8.9 / 18.5 -- "a slight bump") -- no gain
+sim_engine.py (10,000 sims, p20 / p80, average kept at the model's) on every week of the t60_b dumps; the floor + ceiling
+beyond what is normal for his projection moves him by up to T/2, so only players within T points can swap. FP-style gap,
+each week scored alone. T 0.5, change per week 2024 / 25 / 26 (weeks better-worse over all three seasons):
+  QB +2.0/+1.1/-0.4 (14-29)   RB +0.1/-0.8/-0.2 (20-23)   WR +1.1/+0.4/-0.2 (22-21)   TE +0.2/+0.4/+0.8 (17-27)
+T 1 and 2, ceiling only, floor only: nothing better in all three seasons.
+Pairs within 0.5 where one has both a higher floor and ceiling (by .3+): he outscored the other QB 104/198, RB 95/179, WR
+327/631, TE 39/66 = 53%. Neighbours' ceilings differ by a median .3-.4 points, so there is little to break ties with.
+
+## QB_STARTER_ONLY (2026-12-23, Joe: "i would prefer to give the backups no points") -- costs QB accuracy every season
+Starter takes every pass; backups' carries to him ("starter") or to the running backs ("backs"). Starting QBs (15+ att),
+2024 / 2025 / 2026, points RMSE (weeks better-worse):
+  starter  +.038 (6-11) / +.043 (4-13) / +.065 (1-13)    backs  +.024 (5-11) / +.025 (5-11) / +.033 (1-13)
+  pass att error +.190/+.146/+.119, pass yds +.9/+.8/+.5. Attempts already ran +.52/+.57/+.24 high over all starts (early
+  exits included) -> +.73/+.81/+.43. ALL backs +.0023/+.0031/+.0045.
+Wk16: starters 31.3 -> 32.2 att (sites 32.0). CORRECTED + ADOPTED "backs" the same day: the numbers above are unfair -- the
+backtest lists a backup only in games he actually played, so whole games never had the split; live, every starter lost ~2.9%
+every week. Split applied to every start, split -> full: points 7.591->7.567 / 7.517->7.539 / 7.320->7.315 (weeks 11-6, 7-10,
+7-7), pass yds err 77.5->77.1 / 72.6->72.4 / 72.0->71.6, att err even; whole games better all 3 seasons. The 2026-12-13
+QB1_PASS_SHARE 1.0 "failure" had the same flaw.
+How often a backup throws (2024-26, 1,482 team games): none 85%, 1-4 att 9%, 5+ 7% (1 in 15; avg 16 att). Avg 1.2, median 0; 87%
+of backup passes come in the 5+ games (38 starter hurt, 35 a 17+ point game, 28 other). Starter att 32.6 when he goes all the way.

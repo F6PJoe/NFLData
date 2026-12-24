@@ -63,6 +63,13 @@ K_QB_PASS_SHARE, K_QB_RUSH_SHARE = 12.0, 12.0   # fit: flat optimum 8-20
 # not projectable, so the model does not try. Whoever is the highest-ranked
 # AVAILABLE quarterback is projected as the starter; the rest split the rest.
 QB1_PASS_SHARE, QB1_RUSH_SHARE = 0.96, 0.85
+# BACKUPS GET NOTHING (2026-12-23, Joe: "i would prefer to give the backups no points. I think is skews the overall
+# projection"): the starter takes every pass and the backups are left out. Their carries: "starter" = to him too,
+# "backs" = to the running backs. A start-chance call (85) still blends in the backup's games. None = split (.96 / .85).
+# ADOPTED "backs" 2026-12-23. The old .96 tests were unfair to it: the backtest lists a backup only in games he played,
+# the live sheet cut every starter ~3% every week. Fair comparison: points -.024/+.022/-.005 (weeks 25-24), pass yds
+# better every season; 85% of starters go all the way (32.6 att).
+QB_STARTER_ONLY = "backs"
 QB1_SKIP_MISSED = True
 QB_BACKUP_ON_STARTER_WEEKS = True
 # TESTED 2026-09-24, NONE ADOPTED -- all default OFF (flags kept to re-test):
@@ -5101,6 +5108,17 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                                        pri_p, K_QB_PASS_SHARE),
                              m * blend(sum(pr) / gp if gp else 0, gp,
                                        pri_r, K_QB_RUSH_SHARE))
+        if QB_STARTER_ONLY:
+            for tm_, st_q in team_starter.items():
+                mates_ = [q_ for q_, v_ in qraw.items() if v_[0] == tm_ and q_ != st_q]
+                if QB_STARTER_ONLY == "backs" and mates_ and tm_ in team_proj:
+                    tot_ = qraw[st_q][2] + sum(qraw[q_][2] for q_ in mates_)
+                    f_ = qraw[st_q][2] / tot_ if tot_ else 1.0
+                    tp_ = team_proj[tm_]
+                    for k_, b_ in (("qb_rush", "nonqb_rush"), ("qb_rush_td", "rush_td")):
+                        tp_[b_] += tp_[k_] * (1 - f_); tp_[k_] *= f_
+                for q_ in mates_:
+                    del qraw[q_]
         qt, qr = collections.defaultdict(float), collections.defaultdict(float)
         for tm, ps, rs in qraw.values():
             qt[tm] += ps; qr[tm] += rs
@@ -6040,7 +6058,7 @@ def main():
         try:
             globals()[k] = float(v)
         except ValueError:
-            globals()[k] = (None if v == "None" else v if k in ("MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
+            globals()[k] = (None if v == "None" else v if k in ("QB_STARTER_ONLY", "MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
                                                                 "INLINE_TEAM", "PRESEASON_FADE_WHO", "ROLE_PROMO_WHO", "EXLIST_REM_MODE", "GARBAGE", "TEAM_RATE_SRC",
                                                                 "ROUTE_VAC", "TD_TOTAL_SIDE", "WX_WIND_SRC", "RAIN_SRC")
                             else tuple(float(x) if x.replace(".", "", 1).isdigit() else x
