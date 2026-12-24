@@ -2267,3 +2267,22 @@ every week. Split applied to every start, split -> full: points 7.591->7.567 / 7
 QB1_PASS_SHARE 1.0 "failure" had the same flaw.
 How often a backup throws (2024-26, 1,482 team games): none 85%, 1-4 att 9%, 5+ 7% (1 in 15; avg 16 att). Avg 1.2, median 0; 87%
 of backup passes come in the 5+ games (38 starter hurt, 35 a 17+ point game, 28 other). Starter att 32.6 when he goes all the way.
+
+## QB_RUSH_REST (2026-12-24, Joe: "8 carries this season should not equal 1.4 projected carries Kyle Allen. him being removed really should do almost nothing") -- ADOPTED "drop" the same day (Joe: "yes turn it on")
+Cause: a backup's QB-carry share averaged each week's SHARE (BUF wk11: Josh Allen 0 carries, Kyle Allen 1 kneel = 100%) and
+started from a 15% default. Real, games the starter finished (75%+ of passes), 2024 / 25 / 26 (1,475 games): backups 0.22 /
+0.24 / 0.20 carries a game, about half kneels; starter share of QB carries .948 / .941 / .948.
+New: starter's share from actual carry counts (+40 carries of .95). Against "live" (the old split forced in every backtest
+game, as the live sheet does). Points RMSE, 2024 / 2025 / 2026 (weeks better-worse, everyone):
+  drop (rest to nobody)   ALL -.0014 (10-6) / -.0001 (9-8) / +.0003 (8-6)   QB -.015 / +.010 / +.000   RB +.002 / -.005 / +.001
+  backs (rest to the RBs) ALL -.0014 (11-5) / +.0004 (7-9) / +.0001 (6-7)   QB -.015 / +.010 / +.000   RB +.002 / -.003 / +.000
+  starter (all to him)    ALL -.0022 (11-5) / +.0017 (7-9) / +.0021 (5-8)   QB -.023 / +.025 / +.011   RB +.003 / -.005 / +.002
+Stat lines (drop): lead backs' carries ran +.39/+.68/+.35 high -> +.05/+.31/+.01; rush yds error +.10/-.16/-.11. Cost: QB
+carries -.24/+.02/-.07 -> +.07/+.34/+.24, QB rush yds error -.19/+.21/+.11.
+Wk16 (drop): Cook 20.8 -> 20.4 car, 19.16 -> 18.93; Skattebo 14.8 -> 13.8, 13.08 -> 12.63; QBs up to +.27 (Rattler).
+QB_SNEAK_BACKUP (2 TDs, 3 games) -- ADOPTED with it (Joe: "Winston is a real one because his are goalline sneaks. most QBs
+don't do that"). Winston in the 7 games McCarthy finished (wk7, 10-15): 15 carries, no kneels, 15 of 15 with 2 or fewer to go, 6 inside
+the 3, 4 TDs. Next most TDs by a backup 2024-26: 1. He keeps his share of QB carries and his TD rate, no passes. 2024 / 2025
+unchanged, 2026 ALL -.0005; Winston wks 12-15 projected 2.6 a game, scored 2.7. Wk16 against the old live numbers: Winston 2.1 car /
+.23 TD / 2.28 pts, McCarthy 15.93 -> 14.96, Skattebo 13.08 -> 12.18, Tracy 5.86 -> 5.54.
+(check_projections.py swaps in an old roster file for a moment: never run live projections beside it.)

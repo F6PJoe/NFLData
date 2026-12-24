@@ -70,6 +70,20 @@ QB1_PASS_SHARE, QB1_RUSH_SHARE = 0.96, 0.85
 # the live sheet cut every starter ~3% every week. Fair comparison: points -.024/+.022/-.005 (weeks 25-24), pass yds
 # better every season; 85% of starters go all the way (32.6 att).
 QB_STARTER_ONLY = "backs"
+# QB_RUSH_REST (2026-12-24, Joe: "8 carries this season should not equal 1.4 projected carries Kyle Allen. him being
+# removed really should do almost nothing"): how much of the team's QB carries the backups are worth, and who gets it.
+# The old share averages each week's share (a 1-0 kneel week = 100%) and starts every backup at 15%; in games the starter
+# finished backups really run 0.2 a game (5% of QB carries), half of it kneels. "backs" = actual carries, the rest to the
+# running backs; "drop" = actual carries, the rest to nobody; "starter" = all to him; "live" = the old split forced in
+# every backtest game (what the live sheet does). None = off. ADOPTED "drop" 2026-12-24 (Joe: "yes turn it on").
+QB_RUSH_REST = "drop"
+QB_RUSH_REST_SHARE = 0.95    # the starter's usual share of QB carries when he goes the distance (2024-26 .946)
+QB_RUSH_REST_K = 40.0        # carries of that share mixed in
+# GOAL-LINE BACKUP (2026-12-24, Joe: "Winston is a real one because his are goalline sneaks. most QBs don't do that"): a
+# backup with (rushing TDs, games) or more in games this week's starter finished this season keeps his own real share of
+# the QB carries and his own TD rate (mixed with 40 carries of league rate), no passes. Kneel-downs never score, so
+# mop-up backups can't qualify. 2024-26: only Winston (NYG 2026, 15 carries / 4 TDs in 7 games). None = off.
+QB_SNEAK_BACKUP = (2.0, 3.0)
 QB1_SKIP_MISSED = True
 QB_BACKUP_ON_STARTER_WEEKS = True
 # TESTED 2026-09-24, NONE ADOPTED -- all default OFF (flags kept to re-test):
@@ -5108,17 +5122,59 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                                        pri_p, K_QB_PASS_SHARE),
                              m * blend(sum(pr) / gp if gp else 0, gp,
                                        pri_r, K_QB_RUSH_SHARE))
+        sneak_ = {}        # goal-line backups (QB_SNEAK_BACKUP): pid -> (carries, TDs) in the starter's games
         if QB_STARTER_ONLY:
             for tm_, st_q in team_starter.items():
                 mates_ = [q_ for q_, v_ in qraw.items() if v_[0] == tm_ and q_ != st_q]
-                if QB_STARTER_ONLY == "backs" and mates_ and tm_ in team_proj:
+                if QB_RUSH_REST and tm_ in team_proj:
+                    f_ = 1.0
+                    if QB_RUSH_REST == "live":
+                        f_ = qraw[st_q][2] / (avail.get(st_q, 1.0) if avail else 1.0)
+                    elif QB_RUSH_REST != "starter":
+                        c_ = t_ = 0.0
+                        for w_, v_ in qb_patt.get(st_q, {}).items():
+                            if 0 < w_ < week and v_ >= QB1_MIN_WEEK_SHARE:
+                                own_tm = _QB_TEAM_WK.get((st_q, w_), tm_)
+                                c_ += ((qb_rush or {}).get(st_q, {}).get(w_) or (0, 0))[0]
+                                t_ += sum((h_.get(w_) or (0, 0))[0] for q_, h_ in (qb_rush or {}).items()
+                                          if _QB_TEAM_WK.get((q_, w_)) == own_tm)
+                        f_ = (c_ + QB_RUSH_REST_K * QB_RUSH_REST_SHARE) / (t_ + QB_RUSH_REST_K)
+                    f_ = min(max(f_, 0.0), 1.0)
+                    if QB_SNEAK_BACKUP and QB_RUSH_REST != "live":
+                        full_ = [w_ for w_, v_ in qb_patt.get(st_q, {}).items()
+                                 if 0 < w_ < week and v_ >= 0.75 and _QB_TEAM_WK.get((st_q, w_), tm_) == tm_]
+                        for q_ in mates_:
+                            h_ = (qb_rush or {}).get(q_, {})
+                            g_ = [h_[w_] for w_ in full_ if w_ in h_ and h_[w_][0] > 0
+                                  and _QB_TEAM_WK.get((q_, w_)) == tm_]
+                            cq_, tq_ = sum(x_[0] for x_ in g_), sum(x_[1] for x_ in g_)
+                            if tq_ < QB_SNEAK_BACKUP[0] or len(g_) < QB_SNEAK_BACKUP[1]:
+                                continue
+                            all_ = sum((h2_.get(w_) or (0, 0))[0] for q2_, h2_ in qb_rush.items() for w_ in full_
+                                       if _QB_TEAM_WK.get((q2_, w_)) == tm_)
+                            sneak_[q_] = (cq_, tq_)
+                            sh_ = (1.0 if avail is None else avail.get(q_, 1.0)) * cq_ / all_
+                            # the starter's own share: his carries without the goal-line backup's in the count
+                            f0_ = (c_ + QB_RUSH_REST_K * QB_RUSH_REST_SHARE) / (max(t_ - cq_, c_) + QB_RUSH_REST_K)
+                            qraw[q_] = (tm_, 0.0, sh_)
+                            qraw[st_q] = (tm_, qraw[st_q][1], f0_ * (1 - sh_))
+                            f_ = min(f0_ * (1 - sh_) + sh_, 1.0)
+                            break
+                    tp_ = team_proj[tm_]
+                    for k_, b_ in (("qb_rush", "nonqb_rush"), ("qb_rush_td", "rush_td")):
+                        # touchdowns always stay with the team (they come from the Vegas total)
+                        if QB_RUSH_REST != "drop" or k_ == "qb_rush_td":
+                            tp_[b_] += tp_[k_] * (1 - f_)
+                        tp_[k_] *= f_
+                elif QB_STARTER_ONLY == "backs" and mates_ and tm_ in team_proj:
                     tot_ = qraw[st_q][2] + sum(qraw[q_][2] for q_ in mates_)
                     f_ = qraw[st_q][2] / tot_ if tot_ else 1.0
                     tp_ = team_proj[tm_]
                     for k_, b_ in (("qb_rush", "nonqb_rush"), ("qb_rush_td", "rush_td")):
                         tp_[b_] += tp_[k_] * (1 - f_); tp_[k_] *= f_
                 for q_ in mates_:
-                    del qraw[q_]
+                    if q_ not in sneak_:
+                        del qraw[q_]
         qt, qr = collections.defaultdict(float), collections.defaultdict(float)
         for tm, ps, rs in qraw.values():
             qt[tm] += ps; qr[tm] += rs
@@ -5196,6 +5252,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         """His own goal-line role where we have the carries to justify it."""
         if not lg_qb_td_rate:
             return rs * tp["qb_rush_td"]      # no league rate: league share
+        if pid in sneak_:                 # goal-line backup: his own rate in that role
+            return carries * blend(sneak_[pid][1] / sneak_[pid][0], sneak_[pid][0], lg_qb_td_rate, K_QB_RUSH_TD_DOWN)
         a_car = a_td = 0.0
         for wk, (c, t) in (qb_rush.get(pid) or {}).items():
             if wk < week:
@@ -6058,7 +6116,7 @@ def main():
         try:
             globals()[k] = float(v)
         except ValueError:
-            globals()[k] = (None if v == "None" else v if k in ("QB_STARTER_ONLY", "MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
+            globals()[k] = (None if v == "None" else v if k in ("QB_STARTER_ONLY", "QB_RUSH_REST", "MATCHUP_MODE", "PRESEASON_ABSENT", "SLOT_MONOTONIC",
                                                                 "INLINE_TEAM", "PRESEASON_FADE_WHO", "ROLE_PROMO_WHO", "EXLIST_REM_MODE", "GARBAGE", "TEAM_RATE_SRC",
                                                                 "ROUTE_VAC", "TD_TOTAL_SIDE", "WX_WIND_SRC", "RAIN_SRC")
                             else tuple(float(x) if x.replace(".", "", 1).isdigit() else x
