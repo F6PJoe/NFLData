@@ -2286,3 +2286,6 @@ the 3, 4 TDs. Next most TDs by a backup 2024-26: 1. He keeps his share of QB car
 unchanged, 2026 ALL -.0005; Winston wks 12-15 projected 2.6 a game, scored 2.7. Wk16 against the old live numbers: Winston 2.1 car /
 .23 TD / 2.28 pts, McCarthy 15.93 -> 14.96, Skattebo 13.08 -> 12.18, Tracy 5.86 -> 5.54.
 (check_projections.py swaps in an old roster file for a moment: never run live projections beside it.)
+
+## QB PASS TDs CALL IS FINAL (2026-12-24, Joe: "my call should be final for everything")
+The matchup step ran after the "QB pass TDs" cell: Allen 1.6 -> 1.56 (DEN), Willis 1.2 -> 1.19. Now put back after it. Nobody else moves.

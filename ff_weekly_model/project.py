@@ -6990,6 +6990,13 @@ def main():
                                       positions=MATCHUP_POS or None, half_life=MATCHUP_EPA_HL)
             opp = {k: g["opp"] for k, g in games_cur.items() if "opp" in g}
             proj = mu.apply(proj, args.week, active, pos, opp)
+            # a "QB pass TDs" call is his final number: the matchup step doesn't re-scale it (2026-12-24, Allen 1.6 -> 1.56)
+            for pid_, n_ in _QB_PTD.items():
+                if pid_ in proj and pos.get(pid_) == "QB":
+                    proj[pid_] = dict(proj[pid_])
+                    print(f"  PASS TDs (sheet): {name.get(pid_, pid_)} matchup would make it "
+                          f"{proj[pid_].get('pass_td', 0.0):.2f}, kept at {n_:g}")
+                    proj[pid_]["pass_td"] = max(n_, 0.0)
         # EXCEPTION LIST: the model's own repeated target misses this season (replayed)
         if EXLIST:
             st_ = exlist_replay(args.year, args.week, args.set, args.version)
