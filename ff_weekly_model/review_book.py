@@ -103,7 +103,7 @@ OLD_HEADERS = {"QB rushes": "Set carries", "QB ypc": "Yds per carry / catch", "Q
 SHEET_COLS = {"role": "role", "call": "decision", "note": "note", "rush": "rush", "ypc": "ypc", "ptd": "ptd", "ppct": "ppct",
               "tgt": "tgt", "tds": "tds"}
 # which of those cells each position uses (green on his row)
-POS_COLS = {"QB": ("Set carries", "Yds per carry / catch", "QB pass TDs", "QB passing %"), "RB": ("Set carries", "Set targets", "Set TDs", "Yds per carry / catch"),
+POS_COLS = {"QB": ("Set carries", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %"), "RB": ("Set carries", "Set targets", "Set TDs", "Yds per carry / catch"),
             "WR": ("Set targets", "Set TDs", "Yds per carry / catch"), "TE": ("Set targets", "Set TDs", "Yds per carry / catch")}
 
 
@@ -787,7 +787,8 @@ HEADER_TIPS = {   # hover notes on the fill-in headers
                    "out of (or goes back to) the team's other backs. Targets and catches unchanged. Blank = the model's.",
     "Set targets": "RB / WR / TE: his TARGETS -- e.g. 7. The difference comes out of (or goes back to) his teammates' "
                    "targets, so the team's passing stays the same. Carries unchanged. Blank = the model's.",
-    "Set TDs": "RB / WR / TE: his TOTAL TDs (rushing + receiving) -- e.g. 0.3. His rushing and receiving TDs move "
+    "Set TDs": "QB: his RUSHING TDs only -- e.g. 0.5; his backs absorb the difference (passing TDs: QB pass TDs cell). "
+               "RB / WR / TE: his TOTAL TDs (rushing + receiving) -- e.g. 0.3. His rushing and receiving TDs move "
                "together; teammates absorb the difference so the team's TDs (and his QB's passing TDs) stay the same. "
                "Volume and yards unchanged. Blank = the model's.",
     "Yds per carry / catch": "QB / RB: his rushing YARDS PER CARRY -- e.g. 5. WR / TE: his YARDS PER CATCH -- e.g. 13. "
@@ -815,8 +816,9 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "receivers, tight ends) in proportion, so the team's passing -- and his QB's line -- stays the same. His "
      "catches, yards and TDs follow his own rates. His carries do NOT change. Blank = the model's number.",
      "7  =  seven targets"),
-    ("Set TDs", "a number -- RB, WR or TE rows",
-     "His TOTAL TOUCHDOWNS (rushing + receiving) -- the expected number, so 0.3 = about a 1-in-4 chance he scores. His "
+    ("Set TDs", "a number -- any row",
+     "QB: his RUSHING TDs only. His running backs' rushing TDs take or give back the difference; his carries, rushing "
+     "yards and passing TDs do not change (passing TDs have their own cell, QB pass TDs). RB / WR / TE: His TOTAL TOUCHDOWNS (rushing + receiving) -- the expected number, so 0.3 = about a 1-in-4 chance he scores. His "
      "rushing and receiving TDs move in proportion. Teammates take or give back the difference (backs for rushing "
      "TDs; backs, receivers and tight ends for receiving TDs), so the team's TDs and his QB's passing TDs stay the "
      "same. Carries, targets and yards do not change. Blank = the model's number.",

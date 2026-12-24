@@ -7008,6 +7008,20 @@ def main():
         # them (all rushing for a back with none projected, all receiving for a WR / TE). Teammates absorb the change
         # so the team's TDs stay put: his rushing part from the team's other backs, his receiving part from the
         # other backs / receivers / tight ends -- the QB's passing TDs still add up. Volume and yards untouched.
+        # QB rows (2026-12-23, Joe: "do i have a way to adjust QB rushing TDs?"): the same cell is his RUSHING TDs. The
+        # difference comes out of (or goes back to) his backs' rushing TDs; carries, yards and passing TDs untouched.
+        for pid_, n_ in _TD_CALL.items():
+            if pid_ not in proj or pos.get(pid_) != "QB":
+                continue
+            r0_ = proj[pid_].get("rush_td", 0.0)
+            mates_ = [q for q in proj if active.get(q) == active.get(pid_) and pos.get(q) == "RB"
+                      and q not in _TD_CALL and proj[q].get("rush_td", 0.0) > 0]
+            m_ = sum(proj[q]["rush_td"] for q in mates_)
+            g_ = max(m_ - (n_ - r0_), 0.0) / m_ if m_ else 1.0
+            for q in mates_:
+                proj[q]["rush_td"] *= g_
+            proj[pid_]["rush_td"] = n_
+            print(f"  RUSH TDs (sheet): {name.get(pid_, pid_)} {r0_:.2f} -> {n_:g}; his backs' rushing TDs x{g_:.2f}")
         for pid_, n_ in _TD_CALL.items():
             if pid_ not in proj or pos.get(pid_) not in ("RB", "WR", "TE"):
                 continue
