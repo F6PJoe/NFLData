@@ -2289,3 +2289,13 @@ unchanged, 2026 ALL -.0005; Winston wks 12-15 projected 2.6 a game, scored 2.7. 
 
 ## QB PASS TDs CALL IS FINAL (2026-12-24, Joe: "my call should be final for everything")
 The matchup step ran after the "QB pass TDs" cell: Allen 1.6 -> 1.56 (DEN), Willis 1.2 -> 1.19. Now put back after it. Nobody else moves.
+
+## ALL CALLS FINAL (2026-12-24, Joe: "my call should be final for everything right, so adjustments, weather, defense, etc. then my calls")
+Audit of every cell, call -> what came out. Already exact: Set carries, Set targets, Set TDs, RB yds/carry, WR yds/catch, plays. Fixed:
+- Teams pass rate: the similar-lineup blend (WOWY_K_TEAM) ran after it -- HOU 65 -> 61.9. Now 65 (the other six teams were fine).
+- QB run share: backup share, carry trim and QB style moved it -- 30 -> 27.8, 20 -> 18.4. Now 30.6 / 20.2 / 20.0.
+- Pass TD %: goal-line QB and matchup steps moved it -- 50 -> 53, 70 -> 77. Re-split last at his number, team TDs kept.
+- QB yds/carry: matchup moved it (6 -> 5.6). Set last. QB pass TDs: fixed earlier the same day.
+Not a final number by design: Call % (85), role, QB passing %, QB own passing (they scale the model). Backtests identical (no calls in them).
+Wk16: only HOU moves -- Stroud 14.25 -> 14.62 (36.1 -> 37.9 att), Marks 9.07 -> 8.68 (15.6 -> 14.4 car), Collins 10.77 -> 11.07.
+(Parallel live runs of a changed project.py collide on the exception-list replay file: run one first.)

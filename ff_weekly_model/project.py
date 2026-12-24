@@ -4256,7 +4256,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             ww_ = [TEAM_RATE_RETURN_W if int(h["week"]) in ret_abs.get(tm, ()) else 1.0 for h in hw]
             if hw and sum(ww_):
                 n_ = sum(ww_)
-                prate = (sum(w_ * float(h["pass_rate"]) for w_, h in zip(ww_, hw)) + WOWY_K_TEAM * prate) / (n_ + WOWY_K_TEAM)
+                if not adj.get("pass_rate"):      # Joe's pass rate is final (2026-12-24: HOU 65 came out 61.9)
+                    prate = (sum(w_ * float(h["pass_rate"]) for w_, h in zip(ww_, hw)) + WOWY_K_TEAM * prate) / (n_ + WOWY_K_TEAM)
                 qbr = (n_ * sum(float(h["qb_rush_share"]) for h in hw) / n_ + WOWY_K_TEAM * qbr) / (n_ + WOWY_K_TEAM)
         g = games.get((tm, week))
         dev_ = prate - lg["pass_rate"]          # GS_PASS_ID / GS_RUSH_ID team type
@@ -5140,6 +5141,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                                           if _QB_TEAM_WK.get((q_, w_)) == own_tm)
                         f_ = (c_ + QB_RUSH_REST_K * QB_RUSH_REST_SHARE) / (t_ + QB_RUSH_REST_K)
                     f_ = min(max(f_, 0.0), 1.0)
+                    if _TEAM_ADJ.get(tm_, {}).get("qb_rush_share"):    # Joe's QB run share is final (2026-12-24)
+                        f_ = 1.0
                     if QB_SNEAK_BACKUP and QB_RUSH_REST != "live":
                         full_ = [w_ for w_, v_ in qb_patt.get(st_q, {}).items()
                                  if 0 < w_ < week and v_ >= 0.75 and _QB_TEAM_WK.get((st_q, w_), tm_) == tm_]
@@ -5159,6 +5162,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                             qraw[q_] = (tm_, 0.0, sh_)
                             qraw[st_q] = (tm_, qraw[st_q][1], f0_ * (1 - sh_))
                             f_ = min(f0_ * (1 - sh_) + sh_, 1.0)
+                            if _TEAM_ADJ.get(tm_, {}).get("qb_rush_share"):
+                                f_ = 1.0
                             break
                     tp_ = team_proj[tm_]
                     for k_, b_ in (("qb_rush", "nonqb_rush"), ("qb_rush_td", "rush_td")):
@@ -5204,6 +5209,8 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                 tp["pass_att"] = new_att
                 if run_:
                     q_d = min(QB_STYLE_QB_RUNS * d_, tp["qb_rush"])    # scrambles
+                    if _TEAM_ADJ.get(tm_, {}).get("qb_rush_share"):
+                        q_d = 0.0
                     f_ = (run_ - (d_ - q_d)) / run_
                     tp["nonqb_rush"] *= f_
                     tp["qb_rush"] = tp["qb_rush"] * f_ - q_d
@@ -5702,7 +5709,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             # (Joe's "QB carries" call is his number -- never trimmed)
             o_ = _QB_OWN.get(pid) if QB_TRIM_OWN_EXEMPT else None
             runner_ = bool(o_ and o_[1] >= (QB_OWN_PRIOR or 3) and o_[2] / o_[1] >= QB_TRIM_OWN_EXEMPT)
-            if QB_CARRY_TRIM and pid not in _QB_RUSH and carries > QB_CARRY_TRIM[1] and not runner_:
+            if QB_CARRY_TRIM and pid not in _QB_RUSH and not _TEAM_ADJ.get(tm, {}).get("qb_rush_share") and carries > QB_CARRY_TRIM[1] and not runner_:
                 carries = QB_CARRY_TRIM[1] + (carries - QB_CARRY_TRIM[1]) * QB_CARRY_TRIM[0]
             ypa, cmp_pct = lg_qb_ypa, lg_qb_cmp
             int_rate = qb_eff["int_rate"]
@@ -7033,6 +7040,24 @@ def main():
                             h_ = [m for _, m in st_["hist"].get(q, [])]
                             w_.writerow([q, name.get(q, ""), len(h_), sum(m > 0 for m in h_),
                                          round(sum(h_) / len(h_), 2), 0, 0, st_["since"].get(q, ""), "yes"])
+        # PASS TD % (Teams tab) is final (2026-12-24, Joe: "my call should be final for everything"): the QB goal-line
+        # and matchup steps moved it (50 -> 53). The team's projected TDs stay the same, split at his number.
+        for tm_, a_ in _TEAM_ADJ.items():
+            if a_.get("pass_td") is None:
+                continue
+            ids_ = [q for q in proj if active.get(q) == tm_]
+            if any(q in _QB_PTD for q in ids_):       # his own QB pass TDs call wins
+                continue
+            p_ = sum(proj[q].get("pass_td", 0.0) for q in ids_ if pos.get(q) == "QB")
+            r_ = sum(proj[q].get("rush_td", 0.0) for q in ids_)
+            if p_ <= 0 or r_ <= 0:
+                continue
+            fp_, fr_ = a_["pass_td"] * (p_ + r_) / p_, (1 - a_["pass_td"]) * (p_ + r_) / r_
+            for q in ids_:
+                proj[q] = dict(proj[q])
+                for k_, x_ in (("pass_td", fp_), ("rec_td", fp_), ("rush_td", fr_)):
+                    if proj[q].get(k_):
+                        proj[q][k_] *= x_
         # "85 only" on the sheet: his own line scaled, teammates untouched
         for pid_, f_ in sheet_only.items():
             if pid_ in proj:
@@ -7132,10 +7157,10 @@ def main():
                 print(f"  YDS/CATCH: {name.get(pid_, pid_)} -- {y_:g} yds/catch (sheet): receiving yds "
                       f"{old_:.1f} -> {proj[pid_]['rec_yds']:.1f}")
                 continue
-            if pid_ in proj and pos.get(pid_) != "QB" and proj[pid_].get("rush_att", 0.0) > 0:
+            if pid_ in proj and proj[pid_].get("rush_att", 0.0) > 0:      # QBs too: the matchup step had moved it
                 old_ = proj[pid_].get("rush_yds", 0.0)
                 proj[pid_]["rush_yds"] = proj[pid_]["rush_att"] * y_
-                print(f"  YPC (non-QB): {name.get(pid_, pid_)} -- {y_:g} yds/carry (sheet): rushing yds "
+                print(f"  YPC: {name.get(pid_, pid_)} -- {y_:g} yds/carry (sheet): rushing yds "
                       f"{old_:.1f} -> {proj[pid_]['rush_yds']:.1f}")
         stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
         rows = sorted(((points(v, pos.get(pid)), pid)
