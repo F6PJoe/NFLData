@@ -6691,6 +6691,14 @@ def main():
         if os.path.exists(dpath):
             for gid_, nm_ in _depth_chart_names(args.year, dpath).items():
                 name.setdefault(gid_, nm_)
+        # ...and a sheet add in none of those: the roster file (2026-12-25, Joe Mixon SEA: practice squad, no stats in two
+        # seasons, on no chart -> projected with a blank name)
+        rpath_ = os.path.join(DATA, f"roster_{args.year}.csv")
+        if any(p_ not in name for p_ in _POOL_ADDS) and os.path.exists(rpath_):
+            with open(rpath_, newline="", encoding="utf-8") as fh:
+                for r_ in csv.DictReader(fh):
+                    if r_.get("gsis_id") in _POOL_ADDS and r_.get("full_name"):
+                        name.setdefault(r_["gsis_id"], r_["full_name"])
         if TEAMX:
             st_ = teamx_replay(args.year, args.week, args.set, args.version)
             if st_ is not None:

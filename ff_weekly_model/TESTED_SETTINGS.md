@@ -2307,3 +2307,6 @@ game, 3rd or deeper" as if benched, and a removed player had no sheet row. The T
   touch or target the next game (other inactives 24%). Wk16: only Boutte comes back; no other team moves. Lock check added.
 - review_book.py: every active-roster QB / RB / WR / TE is on his team tab, plus reserve / practice-squad players who have played this season.
   Unprojected = Model role OUT, 0.0 points, Status says why. Not a call. PLAY turns him on (tested: IR, practice squad, buried); QBs need START.
+
+2026-12-25 (Joe Mixon SEA, elevated from the practice squad to start wk16): the whole practice squad is listed on the team tabs too (he had no
+snaps this season, so the 12-24 list missed him), and a sheet add with no stats and no depth-chart row gets his name from the roster file.

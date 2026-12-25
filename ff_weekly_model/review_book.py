@@ -1077,7 +1077,7 @@ def build(year, week, run_model=True):
             name_of.setdefault(pid, r["full_name"])
     # EVERYONE ELSE ON THE ROSTER (2026-12-24, Joe, Boutte missing from the Texans tab: "I would prefer to see inactive
     # players on the sheet marked as out and zeros than not being able to adjust for them when needed"): active-roster
-    # players the model gives nothing, plus reserve / practice-squad players who have played this season. Shown as OUT with
+    # players the model gives nothing, the practice squad, and reserve players who have played this season. Shown as OUT with
     # 0.0; it is not a call (nothing to undo next week) -- PLAY in Call turns him on.
     unused = set()
     used_ = collections.Counter()
@@ -1092,7 +1092,8 @@ def build(year, week, run_model=True):
     for pid, (_wk, r) in sorted(last_.items(), key=lambda x: -used_[x[0]]):
         if pid in team_of or r.get("position") not in GROUPS or r.get("team") not in games:
             continue
-        if r["status"] in ("ACT", "INA") or (r["status"] in ("RES", "PUP", "EXE", "SUS", "DEV") and used_[pid] > 0):
+        # practice squad: all of them (2026-12-25, Joe Mixon SEA: elevated to START, no snaps this season, not listed)
+        if r["status"] in ("ACT", "INA", "DEV") or (r["status"] in ("RES", "PUP", "EXE", "SUS") and used_[pid] > 0):
             team_of[pid], pos_of[pid], name_of[pid] = r["team"], r["position"], r["full_name"]
             unused.add(pid)
     model_role = {}
