@@ -2299,3 +2299,11 @@ Audit of every cell, call -> what came out. Already exact: Set carries, Set targ
 Not a final number by design: Call % (85), role, QB passing %, QB own passing (they scale the model). Backtests identical (no calls in them).
 Wk16: only HOU moves -- Stroud 14.25 -> 14.62 (36.1 -> 37.9 att), Marks 9.07 -> 8.68 (15.6 -> 14.4 car), Collins 10.77 -> 11.07.
 (Parallel live runs of a changed project.py collide on the exception-list replay file: run one first.)
+
+## MISSING PLAYERS (2026-12-24, Joe: Boutte not on the Texans tab before TNF; "make sure that doesn't happen again. I would prefer to see inactive players on the sheet marked as out and zeros than not being able to adjust for them when needed")
+Cause: Boutte (Out wks 12-14, full practice but inactive wk15, off the wk16 report, WR5 on the chart) hit the rotation rule "no snaps last
+game, 3rd or deeper" as if benched, and a removed player had no sheet row. The TNF lock went out without him.
+- availability.py returning(): inactive last game + Out / Doubtful in the 4 weeks before = injury, not the bench. 2026: 20 such cases, 8 had a
+  touch or target the next game (other inactives 24%). Wk16: only Boutte comes back; no other team moves. Lock check added.
+- review_book.py: every active-roster QB / RB / WR / TE is on his team tab, plus reserve / practice-squad players who have played this season.
+  Unprojected = Model role OUT, 0.0 points, Status says why. Not a call. PLAY turns him on (tested: IR, practice squad, buried); QBs need START.

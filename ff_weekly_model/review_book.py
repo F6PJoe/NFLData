@@ -870,7 +870,8 @@ KEY_CALLS = [     # (type this in Call, what it does)
                                     "filled too, they win."),
 ]
 KEY_INFO = [      # the read-only columns
-    ("Model role", "Where the model ranks him at his position on his team (RB1 = most work)."),
+    ("Model role", "Where the model ranks him at his position on his team (RB1 = most work). OUT = on the roster but the "
+                   "model gives him nothing (inactive, reserve, buried); Status says why. PLAY in Call turns him on."),
     ("Status / Practice / Injury", "Official injury report and practice (days in brackets); otherwise his "
                                    "roster status or Sleeper's tag."),
     ("Source", "Why he is listed: injury report, Sleeper, news, played last week -- or manual (you made a call)."),
@@ -1074,6 +1075,26 @@ def build(year, week, run_model=True):
         if r["position"] in GROUPS and r["team"] in games and r.get("report_status") in ("Out", "Doubtful"):
             team_of.setdefault(pid, r["team"]); pos_of.setdefault(pid, r["position"])
             name_of.setdefault(pid, r["full_name"])
+    # EVERYONE ELSE ON THE ROSTER (2026-12-24, Joe, Boutte missing from the Texans tab: "I would prefer to see inactive
+    # players on the sheet marked as out and zeros than not being able to adjust for them when needed"): active-roster
+    # players the model gives nothing, plus reserve / practice-squad players who have played this season. Shown as OUT with
+    # 0.0; it is not a call (nothing to undo next week) -- PLAY in Call turns him on.
+    unused = set()
+    used_ = collections.Counter()
+    for r in log_rows:
+        n_ = (_num(r.get("targets")) or 0.0) + (_num(r.get("carries")) or 0.0)
+        used_[r["player_id"]] += n_ + (0.01 if (r.get("snaps") or "").strip("0% ") else 0.0)
+    last_ = {}
+    for r in _read_csv(os.path.join(DATA, f"roster_{year}.csv")):
+        pid, wk_ = r.get("gsis_id"), int(r.get("week") or 0)
+        if pid and wk_ <= week and (pid not in last_ or wk_ >= last_[pid][0]):
+            last_[pid] = (wk_, r)
+    for pid, (_wk, r) in sorted(last_.items(), key=lambda x: -used_[x[0]]):
+        if pid in team_of or r.get("position") not in GROUPS or r.get("team") not in games:
+            continue
+        if r["status"] in ("ACT", "INA") or (r["status"] in ("RES", "PUP", "EXE", "SUS", "DEV") and used_[pid] > 0):
+            team_of[pid], pos_of[pid], name_of[pid] = r["team"], r["position"], r["full_name"]
+            unused.add(pid)
     model_role = {}
     for tm in games:
         for g in GROUPS:
@@ -1092,6 +1113,8 @@ def build(year, week, run_model=True):
         tag, part = tags.get(pid, ("", ""))
         if tag:
             return f"Sleeper: {tag}" + (f" ({part})" if part else "")
+        if pid in unused and pid not in proj:
+            return "not in the model's rotation"
         return ""
 
     def practice_of(pid):
@@ -1198,7 +1221,10 @@ def build(year, week, run_model=True):
                 rush_v, ypc_v, ptd_v, ppct_v, tgt_v, tds_v = (_sheet_num(rush), _sheet_num(ypc), _sheet_num(ptd),
                                                               _sheet_num(ppct), _sheet_num(tgt), _sheet_num(tds))
                 st = status_of(pid)
-                vals = {"Pos": g, "Model role": model_role.get(pid, "-"), "Player": name_of.get(pid, pid),
+                out_ = pid not in base             # OUT and zeros until he gets a call
+                if out_:
+                    bp, qp = 0.0, (qp if q else 0.0)
+                vals = {"Pos": g, "Model role": model_role.get(pid, "OUT" if out_ else "-"), "Player": name_of.get(pid, pid),
                         "Your role": role, "Call": call, "Set carries": rush_v, "Yds per carry / catch": ypc_v, "Set targets": tgt_v, "Set TDs": tds_v,
                         "QB pass TDs": ptd_v, "QB passing %": ppct_v,
                         "Note": note, "Flag": flags_.get(pid, ""), "Status": st,

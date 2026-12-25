@@ -252,6 +252,16 @@ def regression_tests(year=2026):
                 "an injury returner off a bye is available (Tre Harris LAC wk8)"
                 + ("" if m.get(HARRIS) == 1.0 else " -- skipped: Sleeper now has a new injury"), wh_))
 
+    # ...and one HELD OUT an extra game after his injury (Kayshon Boutte HOU wk16: Out wks 12-14, inactive wk15, off the
+    # report, listed 5th). Fails only if the ROTATION rule removes him -- a later tag or injury can't stop a lock.
+    BOUTTE = "00-0038608"
+    cands = {q: "HOU" for q in (BOUTTE, "y1", "y2", "y3", "y4")}
+    m, why = availability.build(year, 16, candidates=cands,
+                                depth_rank={"y1": 1, "y2": 2, "y3": 3, "y4": 4, BOUTTE: 5},
+                                positions={p: "WR" for p in cands})
+    res.append((not why.get(BOUTTE, "").startswith("rotation"),
+                "a player held out a game after an injury is not treated as benched (Boutte HOU wk16)", why.get(BOUTTE, "")))
+
     # ...and a player designated to return from IR with NO game designation
     # plays, even with Sleeper still tagging IR (Jadarian Price SEA wk8)
     PRICE = "00-0041512"

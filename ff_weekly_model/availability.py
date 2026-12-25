@@ -418,7 +418,7 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
     # "Last week" is his TEAM's last game, the one the snaps come from -- off a
     # bye, week-1 has no report (Tre Harris LAC wk8 2026: Out wk6, bye wk7,
     # limited and undesignated wk8, removed as "no snaps in wk6").
-    prev = {}
+    prev, prev_rep = {}, {}
 
     def returning(pid):
         if report.get(pid) == "Questionable":
@@ -426,8 +426,18 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         lw = snap_week.get(candidates[pid], week - 1)
         if lw not in prev:
             prev[lw] = (_injury_report(year, lw), _roster_status(year, lw)) if lw and lw >= 1 else ({}, {})
-        return (prev[lw][0].get(pid) in BLOCKING_REPORT
-                or prev[lw][1].get(pid) in ("RES", "PUP", "EXE"))
+        if prev[lw][0].get(pid) in BLOCKING_REPORT or prev[lw][1].get(pid) in ("RES", "PUP", "EXE"):
+            return True
+        # ...or HELD OUT one more game after the injury (2026-12-24, Kayshon Boutte HOU: Out wks 12-14, full practice and
+        # inactive wk15, off the report wk16, listed 5th -> removed on a night he was active). Inactive for the last game
+        # and ruled Out / Doubtful in the 4 weeks before it = injury, not the bench. Game-day inactives still remove him.
+        if prev[lw][1].get(pid) == "INA":
+            for w_ in range(max(lw - 4, 1), lw):
+                if w_ not in prev_rep:
+                    prev_rep[w_] = _injury_report(year, w_)
+                if prev_rep[w_].get(pid) in BLOCKING_REPORT:
+                    return True
+        return False
 
     cut_news = _cut_news(year)
     mult, reason = {}, {}
