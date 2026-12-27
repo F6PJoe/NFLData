@@ -1227,6 +1227,7 @@ _QB_YPC_CALL = {}  # pid -> yards per carry, a QB's "ypc 6.5" call on the review
 _QB_RUSH = {}      # pid -> rushing attempts, a QB's "rush 6.5" call on the review sheet
 _TGT_CALL = {}     # pid -> targets, an RB / WR / TE's "Set targets" cell on the review sheet (2026-12-14)
 _TD_CALL = {}      # pid -> total TDs (rush + rec), an RB / WR / TE's "Set TDs" cell (2026-12-14)
+_QB_CPCT, _QB_INTS = {}, {}   # pid -> completion rate / interceptions, his "QB comp %" / "QB INTs" cells (2026-12-25)
 _QB_PPCT = {}      # pid -> passing yards + TDs multiplier, a QB's "QB passing %" cell (2026-12-02)
 _QB_PTD = {}       # pid -> passing TDs, a QB's "QB pass TDs" cell on the review sheet (2026-11-25)
 _WH_FORCE = {}     # pid -> "FULL" (force the workhorse return) / "SPLIT" (no workhorse return), review sheet
@@ -6626,6 +6627,8 @@ def main():
         globals()["_QB_PPCT"] = {} if args.ignore_sheet else read_review.load_ppct(args.year, args.week)
         for pid, f_ in _QB_PPCT.items():
             print(f"  PASSING %: {pid} -- x{f_:.2f} (sheet)")
+        for g_, c_ in (("_QB_CPCT", "cpct"), ("_QB_INTS", "ints")):
+            globals()[g_] = {} if args.ignore_sheet else read_review.load_qb_cell(args.year, args.week, c_)
         globals()["_QB_PTD"] = {} if args.ignore_sheet else read_review.load_ptd(args.year, args.week)
         for pid, t_ in _QB_PTD.items():
             print(f"  PASS TDs: {pid} -- {t_:g} (sheet)")
@@ -7171,6 +7174,28 @@ def main():
                 print(f"  YPC: {name.get(pid_, pid_)} -- {y_:g} yds/carry (sheet): rushing yds "
                       f"{old_:.1f} -> {proj[pid_]['rush_yds']:.1f}")
         stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
+        # QB COMP % / QB INTs from the sheet (2026-12-25, Joe, on Mayfield: "I should prob be able to tweak those too").
+        # Last, so his number is final. Completions = his attempts x the %; his receivers' catches scale with them (never
+        # more than their targets). Yards, TDs, attempts and targets don't move. INTs change only the QB's own line.
+        for pid_, r_ in _QB_CPCT.items():
+            v_ = proj.get(pid_)
+            if not v_ or pos.get(pid_) != "QB" or v_.get("pass_cmp", 0.0) <= 0:
+                continue
+            c0_, c1_ = v_["pass_cmp"], v_["pass_att"] * r_
+            qbs_ = sum(proj[q].get("pass_cmp", 0.0) for q in proj if active.get(q) == active.get(pid_) and pos.get(q) == "QB")
+            f_ = (qbs_ - c0_ + c1_) / qbs_
+            v_["pass_cmp"] = c1_
+            for q in proj:
+                if active.get(q) == active.get(pid_) and pos.get(q) != "QB" and proj[q].get("rec", 0.0) > 0:
+                    proj[q]["rec"] = min(proj[q]["rec"] * f_, max(proj[q].get("targets", 0.0), proj[q]["rec"]))
+                    if q in _QB_YPC_CALL and pos.get(q) in ("WR", "TE"):      # his yds/catch call still holds
+                        proj[q]["rec_yds"] = proj[q]["rec"] * _QB_YPC_CALL[q]
+            print(f"  COMP % (sheet): {name.get(pid_, pid_)} {c0_:.1f} -> {c1_:.1f} completions ({100 * r_:g}%); "
+                  f"his receivers' catches x{f_:.3f}")
+        for pid_, n_ in _QB_INTS.items():
+            if pid_ in proj and pos.get(pid_) == "QB":
+                print(f"  INTs (sheet): {name.get(pid_, pid_)} {proj[pid_].get('pass_int', 0.0):.2f} -> {n_:g}")
+                proj[pid_]["pass_int"] = n_
         rows = sorted(((points(v, pos.get(pid)), pid)
                        for pid, v in proj.items()), reverse=True)
         cons, cons_label = load_consensus_for(args.year, args.week)

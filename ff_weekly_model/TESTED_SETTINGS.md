@@ -2310,3 +2310,9 @@ game, 3rd or deeper" as if benched, and a removed player had no sheet row. The T
 
 2026-12-25 (Joe Mixon SEA, elevated from the practice squad to start wk16): the whole practice squad is listed on the team tabs too (he had no
 snaps this season, so the 12-24 list missed him), and a sheet add with no stats and no depth-chart row gets his name from the roster file.
+
+## QB COMPLETIONS / INTERCEPTIONS (2026-12-25, Joe, on Mayfield: "need decimals, completions or at least the completion percentage (maybe both) and also would like to see the interceptions ... I should prob be able to tweak those too")
+- Ours / consensus on the team tabs: QBs show attempts, completions, cmp%, yards, TDs, INTs, rushing; yards have a decimal for everyone.
+- New QB cells, applied last so they are final: "QB comp %" (receivers' catches move with it, never past their targets; yards / TDs / attempts /
+  targets don't) and "QB INTs" (his own line only). Calls only -- with both blank the projections are identical.
+- Last 3 games: QBs show comp/att, %, yards, pass TDs, INTs; rushing and receiving TDs are listed separately.

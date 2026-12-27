@@ -332,6 +332,29 @@ def load_ppct(year, week):
     return out
 
 
+def qb_cell(raw, col):
+    """The "QB comp %" (cpct) / "QB INTs" (ints) cells (2026-12-25): comp % 65, "65%" or .65 -> 0.65 (30-90 only);
+    INTs a number 0-5. None if blank or out of range."""
+    try:
+        n = float(str(raw or "").strip().rstrip("%"))
+    except ValueError:
+        return None
+    if col == "cpct":
+        n = n / 100.0 if n > 1 else n
+        return n if 0.30 <= n <= 0.90 else None
+    return n if 0 <= n <= 5 else None
+
+
+def load_qb_cell(year, week, col):
+    """player_id -> that cell, for every row that has one."""
+    path = os.path.join(DATA, f"review_{year}_wk{week:02d}.csv")
+    if not os.path.exists(path):
+        return {}
+    with open(path, newline="", encoding="utf-8-sig") as fh:
+        got = {(r.get("player_id") or "").strip(): qb_cell(r.get(col), col) for r in csv.DictReader(fh)}
+    return {pid: n for pid, n in got.items() if pid and n is not None}
+
+
 def load_chances(year, week):
     """player_id -> chance he plays, for rows like "chance 25"."""
     path = os.path.join(DATA, f"review_{year}_wk{week:02d}.csv")
