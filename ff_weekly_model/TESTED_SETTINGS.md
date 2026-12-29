@@ -2377,6 +2377,6 @@ Change in weekly RMSE, average of the weeks, 2024/2025/2026 (wks 2-16); minus = 
   Every back's weeks without a bigger teammate shrunk by the teammate's role (as WR/TE already are): full strength
   +.0034/+.0012/-.0028; half (SL_RB .5) +.0006/+.0001/-.0026, RB +.0031/-.0003/-.0113; .35 +.0002/+.0001/-.0019; full, only when
   the starter has 55%+ since +.0022/+.0008/-.0013. HALF + the 75% rule: +.0003/+.0001/-.0024 (9-8, 8-8, 7-8), RB
-  +.0023/-.0005/-.0104, team carries miss 2026 closer 10 of 15 weeks. RECOMMENDED, waiting on Joe.
+  +.0023/-.0005/-.0104, team carries miss 2026 closer 10 of 15 weeks. ADOPTED (Joe: "we want to turn on whatever gave us this result right?").
 - Joe: 1% fewer catches "seems really arbitrary" -- dropped. League catch rate updated in season (1500 targets; + the player's
   past seasons moved with it): -.0001 all three seasons, comp % only 65.7 -> 65.7 in 2026. Not worth adding.

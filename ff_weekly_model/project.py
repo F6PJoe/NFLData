@@ -931,6 +931,11 @@ QB_CARRY_TRIM = (0.7, 6.0)
 # TESTED 2026-11-04: ALL -.002 / .000 / +.004, QB -.021 / -.003 / +.025 -- fails
 # (2026 pocket QBs under-projected on passing; kneel yards were covering it).
 KNEELS_OUT = None
+# FILL-IN BACKS (ADOPTED 2026-12-29, Joe on KC / LAC / NO: "once a starter has been back ... his fill-in's old games count much
+# less", "there needs to be a broader test, right?", "we want to turn on whatever gave us this result right?"). SL_RB: a back's
+# weeks without a bigger RB teammate who plays this week x (1 - SL_RB x that teammate's role) -- what WR/TE targets already get,
+# at half strength. With RETURN_SETTLED below: ALL +.0003/+.0001/-.0024, RB +.0023/-.0005/-.0104. None = off.
+SL_RB = 0.5
 SAME_LINEUP_MIN = 0.20   # a teammate "has a role" at this share or more
 # SAME LINEUP FOR TARGETS, ACROSS POSITIONS (2026-11-19, Joe: "it should be utilizing numbers from when the lineups
 # match or at least the closest we can get" -- SF wk11: Evans back after wks 7-10, Kittle's 26-32% without him,
@@ -1142,6 +1147,12 @@ RETURN_DEFLATE = 1.0
 RETURN_MIN_SHARE = 0.20
 RETURN_MIN_TEAM_GAMES = 2
 RETURN_POS = ("RB",)
+# RETURN_SETTLED (ADOPTED 2026-12-29 with SL_RB): (games g, strength s, week weight w): the returner has played g+ games since
+# his latest absence with at least RETURN_SETTLED_LEAD of the backs' carries -> teammates' weeks inside his absences are cut at
+# strength >= s and count as w of a game. None = off.
+RETURN_SETTLED = (2.0, 1.0, 0.25)
+RETURN_SETTLED_LEAD = 0.75
+_FILL_W = {}
 # MID-SEASON RETURNS (2026-10-22, Joe: "is this going to be applied everywhere?
 # For when long term absences happen"). A back who played, then missed
 # RETURN_MIN_MISSED+ straight games: teammates' weeks INSIDE the absence are
@@ -4488,6 +4499,7 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
         print(f"  [team {tm}] after total / team exception list: pass att {team_proj[tm]['pass_att']:.1f}  "
               f"targets {team_proj[tm]['targets']:.1f}  plays {team_proj[tm]['plays']:.1f}")
 
+    _FILL_W.clear()
     # --- same-lineup weeks (SAME_LINEUP_POS): which past weeks of each player
     # were played with this week's bigger-role teammates on the field
     lineup_keep = {}
@@ -4521,6 +4533,27 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                         m_ *= max(1.0 - role[q][2], 0.2)
                 if m_ < 1.0:
                     fac[w] = m_
+            if fac:
+                lineup_keep[pid] = ("deflate", fac)
+
+    if SL_RB:
+        role = {}
+        for pid, tm in active.items():
+            if pos.get(pid) != "RB" or tm not in team_proj or (avail is not None and avail.get(pid, 1.0) <= 0):
+                continue
+            g_, p_t, p_c, _, _ = priors.get(pid, ("no history", 0.0, 0.0, 0, 0))
+            o_, n_ = recent_mean(car_cur.get(pid, {}), week, half_life, _EXIT_W.get(pid))
+            role[pid] = (tm, blend(o_, n_, p_c, _k_car(g_)))
+        on_ = lambda q, w: w in tgt_cur.get(q, {}) or w in car_cur.get(q, {})
+        for pid, (tm, r_) in role.items():
+            fac = {}
+            for q, (t2, r2) in role.items():
+                if q == pid or t2 != tm or r2 < max(r_, SAME_LINEUP_MIN):
+                    continue
+                for w in set(tgt_cur.get(pid, {})) | set(car_cur.get(pid, {})):
+                    if w >= week or on_(q, w):
+                        continue
+                    fac[w] = fac.get(w, 1.0) * max(1.0 - SL_RB * r2, 0.2)
             if fac:
                 lineup_keep[pid] = ("deflate", fac)
 
@@ -4625,6 +4658,18 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                          (ref_ is not None and fp_ is not None and fp_ > ref_ + WH_MARGIN))
                 if took_ and not (RETURN_OUT_UNPROVEN and proven_):
                     str_ = RETURN_OUT_DEFLATE
+            settled_ = None
+            if RETURN_SETTLED and po == "RB" and played and gone:
+                since_ = [w for w in played if w > max(gone)]
+                if len(since_) >= RETURN_SETTLED[0]:
+                    sh_ = []
+                    for w in since_:
+                        rb_ = sum(car_cur.get(x, {}).get(w, 0.0) for x, t3 in active.items() if t3 == tm and pos.get(x) == "RB")
+                        if rb_ > 0:
+                            sh_.append(car_cur.get(q, {}).get(w, 0.0) / rb_)
+                    if sh_ and sum(sh_) / len(sh_) >= RETURN_SETTLED_LEAD:
+                        str_ = max(str_, RETURN_SETTLED[1])
+                        settled_ = RETURN_SETTLED[2]
             # a returner with a workload number on the review sheet gives back
             # only that part of his old role (2026-10-29, Charbonnet wk8 at 50%:
             # Wilson's games were still cut as if he took all 42% back). "N only"
@@ -4639,6 +4684,9 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     if w < week and w in gone:
                         fac[w] = fac.get(w, 1.0) * f_q
                         ret_fac.setdefault(pid, {})[w] = ret_fac.get(pid, {}).get(w, 1.0) * f_q
+                        if settled_ is not None and settled_ < 1.0 and any(
+                                w2 > max(gone) for w2 in car_cur.get(pid, {}) if w2 < week):
+                            _FILL_W.setdefault(pid, {})[w] = settled_
                 lineup_keep[pid] = ("deflate", fac)
 
     # --- pass 1: raw blended shares
@@ -4829,7 +4877,12 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
             if gw_ and "_exits" in gw_:
                 gwt_["_exits"] = gw_["_exits"]
         ot, nt = recent_mean(st_, week, (HALF_LIFE_TGT_POS or {}).get(pos.get(pid), half_life), gwt_)
-        oc, nc = recent_mean(sc_, week, half_life, gw_)
+        gwc_ = gw_
+        if pid in _FILL_W:                       # RETURN_SETTLED: a fill-in's old games count less (carries)
+            gwc_ = dict(gw_ or {})
+            for w, x_ in _FILL_W[pid].items():
+                gwc_[w] = gwc_.get(w, 1.0) * x_
+        oc, nc = recent_mean(sc_, week, half_life, gwc_)
         part_ = _PRE_PART.get(pid) if PRESEASON_FADE is not None else None
         if part_ and (PRESEASON_FADE_WHO == "all" or group == "no history") and (
                 not PRESEASON_FADE_POS or pos.get(pid) in PRESEASON_FADE_POS):
@@ -6133,7 +6186,7 @@ def main():
         if k == "SAME_LINEUP_XTGT":
             globals()[k] = None if v == "None" else tuple(float(x) if i != 1 else x for i, x in enumerate(v.split("/")))
             continue
-        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR", "QB_OWN_STARTS", "HALF_LIFE_LATE", "NEWQB_CAREER_ATT", "NEWQB_PASS_MULT", "NEWQB_CAR_MULT"):     # 0.5/4 | 3/0.04
+        if k in ("QB_CARRY_TRIM", "RISER_KT", "KT_STEADY", "KT_EARLY", "KT_STEADY_FAST", "EXLIST_ADD", "RB_TD_CUR", "TEAMX_ADD", "EXLIST_HI_ADD", "QB_RTD_CUR", "QB_OWN_STARTS", "HALF_LIFE_LATE", "RETURN_SETTLED", "NEWQB_CAREER_ATT", "NEWQB_PASS_MULT", "NEWQB_CAR_MULT"):     # 0.5/4 | 3/0.04
             globals()[k] = None if v == "None" else tuple(float(x) for x in v.split("/"))
             continue
         if k == "MATCHUP_EPA_BETA_POS":   # TE:0.5,WR:0.3
