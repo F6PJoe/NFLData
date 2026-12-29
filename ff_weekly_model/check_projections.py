@@ -406,6 +406,19 @@ def regression_tests(year=2026):
                 and pj_["wBUF"] == {"targets": 27.4, "rec": 19.1} and pj_["qSET"]["pass_att"] == 26.6,
                 "QB attempts move toward the team's targets, nothing else does, and a pass rate call is left alone", f"{pj_}"))
 
+    # an early forecast is scaled down, a game-day one is not (SF wk17, 20 mph / 5.4 mm on Tuesday for Sunday, 12-29)
+    import weather as W
+    f_ = lambda made, wind: W.early_scale({"source": f"forecast nbm {made} 09:00", "gameday": "2027-01-03", "wind": wind})
+    res.append((f_("12-29", "20.4") == (14.7, 0.26, 5) and f_("01-02", "20.4")[0] == 16.6 and f_("01-03", "20.4") == (20.4, None, 0)
+                and f_("12-29", "4")[0] == 4.0, "an early weather forecast is scaled down, game day's is not", f"{f_('12-29', '20.4')}"))
+
+    # Tuesday: ESPN Questionable dated after his team's last game beats Sleeper's old Out (Bijan wk17); same day does not (Pacheco)
+    import availability as AV
+    q_ = lambda st, d, last: AV._espn_in_play({"status": st, "date": d}, "2026-12-29", last)
+    res.append((q_("Questionable", "2026-12-28", "2026-12-27") and not q_("Questionable", "2026-12-28", "2026-12-28")
+                and not q_("Questionable", "2026-12-28", None) and not q_("Out", "2026-12-29", "2026-12-27"),
+                "Tuesday: ESPN's newer Questionable beats Sleeper's old Out", ""))
+
     # one-back guard
     res.append((P.rb_backup_need([0.9]) > 0, "a team with one back gets an unnamed backup", ""))
     res.append((P.rb_backup_need([0.8, 0.05]) == 0, "a workhorse with a real (small) backup is left alone", ""))

@@ -26,6 +26,7 @@ traced to the file that caused it.
 
 import collections
 import csv
+import datetime
 import json
 import os
 import sys
@@ -320,6 +321,20 @@ def _played_for_after(year, pid, team, day):
 
 
 
+def _espn_in_play(e, tag_date, last_game=None):
+    """ESPN has him Questionable / Active and is as new as the Sleeper copy, or (last_game given, Tuesdays) newer than
+    his team's last game."""
+    d = str(e.get("date", ""))
+    return e.get("status") in ("Questionable", "Active", "Probable") and (
+        d >= str(tag_date or "") or bool(last_game and d > last_game))
+
+
+def _is_tuesday():
+    """Tuesday in New York (the cloud runs on UTC)."""
+    from zoneinfo import ZoneInfo
+    return datetime.datetime.now(ZoneInfo("America/New_York")).weekday() == 1
+
+
 def build(year, week, *, candidates, depth_rank=None, review=None, positions=None):
     """candidates: {player_id: team}. -> ({pid: multiplier}, {pid: reason}).
 
@@ -354,6 +369,15 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
         _espn, _espn_at = _ei.load(year)
     except Exception:
         _espn, _espn_at = {}, ""
+    # TUESDAY (2026-12-29, Joe on Bijan / London / Charbonnet: "I'm fine with the injury status from ESPN overruling
+    # Sleeper on the first runs (maybe Tuesday only)"): Sleeper's "Out" is still LAST week's until practice reports start,
+    # so on Tuesday an ESPN Questionable / Active dated AFTER his team's last game keeps him in play.
+    tue_, last_gm = _is_tuesday(), {}
+    if tue_:
+        for g_ in csv.DictReader(open(os.path.join(DATA, "games.csv"), newline="", encoding="utf-8")):
+            if g_["season"] == str(year) and int(g_["week"]) < int(week):
+                for t_ in (g_["home_team"], g_["away_team"]):
+                    last_gm[t_] = max(last_gm.get(t_, ""), g_["gameday"])
     snaps, snap_week = _last_week_snaps(year, week)
     depth_rank = depth_rank or {}
     review = review or {}
@@ -465,7 +489,7 @@ def build(year, week, *, candidates, depth_rank=None, review=None, positions=Non
             if tag == "IR" and off_reserve(pid):
                 tag = ""
             e_ = _espn.get(pid) or {}
-            if tag and tag != "IR" and e_.get("status") in ("Questionable", "Active", "Probable")                     and str(e_.get("date", "")) >= str(_tag_date or ""):
+            if tag and tag != "IR" and _espn_in_play(e_, _tag_date, last_gm.get(candidates[pid])):
                 tag = ""                        # ESPN's newer report keeps him in play
             if tag in BLOCKING_REPORT or tag in SLEEPER_BLOCKING:
                 mult[pid] = 0.0

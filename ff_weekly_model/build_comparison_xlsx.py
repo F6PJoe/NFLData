@@ -195,6 +195,40 @@ def write_rb_check(wb, rows, ranges):
     return len(flagged)
 
 
+def write_zero_tab(wb, year, week, rows):
+    """Players the consensus projects and we have at zero (OUT, or not in our rotation), with the CONSENSUS stat line
+    (2026-12-29, Joe: "it will help me see where the missing stats are in our projections vs consensus")."""
+    directory, _ = A.resolve_dir(year, week)
+    ours = {A.norm(r["player"]) for r in rows if (num(r.get("dfs") or r["half_ppr"]) or 0) > 0}
+    names = {"Pass Att": "Pass Att", "Pass Cmp": "Pass Comp", "Pass Yds": "Pass Yds", "Pass TD": "Pass TD", "INT": "Pass Int"}
+    out = []
+    for p in ("QB", "RB", "WR", "TE"):
+        path = os.path.join(directory, f"consensus_{p.lower()}.csv")
+        if not os.path.exists(path):
+            continue
+        with open(path, newline="", encoding="utf-8-sig") as fh:
+            for r in csv.DictReader(fh):
+                pts = num(r.get("Fantasy Points (Half-PPR)") or r.get("Fantasy Points (Half)") or r.get("Fantasy Points"))
+                if pts and pts >= 1 and A.norm(r[p]) not in ours:
+                    out.append([r[p], p, r.get("Team", ""), 0.0, pts] + [num(r.get(names.get(h, h))) for h, _, _ in ALL_COLS])
+    out.sort(key=lambda v: (v[2], -v[4]))
+    ws = wb.create_sheet("We have at 0")
+    ws.append(["Player", "Pos", "Team", "DFS Proj", "Consensus"] + ["Cons " + h for h, _, _ in ALL_COLS])
+    for v in out:
+        ws.append(v)
+    fmts = ["0.0", "0.0"] + [f for _, _, f in ALL_COLS]
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row):
+        for c in row:
+            c.font = HF if c.row == 1 else BF
+            if c.row == 1:
+                c.fill, c.alignment = HFILL, Alignment(horizontal="center", vertical="center", wrap_text=True)
+            elif c.column >= 4:
+                c.number_format = fmts[c.column - 4]
+    ws.column_dimensions["A"].width = 24
+    ws.freeze_panes = "D2"
+    return len(out)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -217,6 +251,7 @@ def main():
         write_sheet(wb, p, [r for r in rows if r["pos"] == p],
                     QB_COLS if p == "QB" else SK_COLS, ranges, etr, test)
 
+    write_zero_tab(wb, args.year, args.week, rows)
     n_rb = write_rb_check(wb, rows, ranges)
 
     ws = wb.create_sheet("Notes")

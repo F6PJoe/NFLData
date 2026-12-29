@@ -704,10 +704,16 @@ def _weather_notes(year, week):
                 bits.append(f"snow {snow:.1f} cm")
             py = ry = td = 0.0
             rate = 0.0
-            if rain and (r.get("source") or "").startswith("forecast"):
-                rain_m = rain * P.RAIN_FCST_MULT          # the model reads forecast rain on the measured scale
-                bits[-1] += f" (counted as {rain_m:.1f})"
-                rain = rain_m
+            if (r.get("source") or "").startswith("forecast"):
+                wind_e, rain_e, _ = W.early_scale(r)      # days before the game: scaled down (weather.py EARLY_SCALE)
+                if rain:                                  # the model reads forecast rain on the measured scale
+                    rain_m = rain * (P.RAIN_FCST_MULT if rain_e is None else rain_e)
+                    bits[bits.index(f"rain {rain:.1f} mm")] += f" (counted as {rain_m:.1f})"
+                    rain = rain_m
+                if wind is not None and wind_e is not None and round(wind_e) < round(wind):
+                    i_ = next(i for i, b in enumerate(bits) if b.startswith("wind "))
+                    bits[i_] += f" (counted as {wind_e:.0f}, early forecast)"
+                    wind = wind_e
             if wind is not None and wind >= 20 and P.WIND20_YDS:
                 py += P.WIND20_YDS
             elif wind is not None and wind >= 15:
@@ -1063,11 +1069,19 @@ def build(year, week, run_model=True):
     except Exception:
         pass
 
-    def vs_cons(q, name):
-        """'tgt 7.1/7.1 · yds 56/59 · TD .34/.50' -- ours / consensus."""
+    def cons_pts(name):
+        """The consensus points of a player we have at zero (OUT): 2026-12-29, Joe: "don't hide the projections if we mark
+        them as out. it will help me see where the missing stats are in our projections vs consensus"."""
+        c = cons_line.get(A.norm(name)) or {}
+        v = _num(c.get("Fantasy Points (Half-PPR)") or c.get("Fantasy Points (Half)") or c.get("Fantasy Points"))
+        return v if v else None
+
+    def vs_cons(q, name, g=None):
+        """'tgt 7.1/7.1 · yds 56/59 · TD .34/.50' -- ours / consensus (ours = 0 for a player we have OUT)."""
         c = cons_line.get(A.norm(name))
-        if not q or not c:
+        if not c or (not q and not cons_pts(name)):
             return ""
+        q = q or {"pos": g}
         f_ = lambda x: _num(x) or 0.0
         if q.get("pos") == "QB":
             # 2026-12-25, Joe: "need decimals, completions or at least the completion percentage (maybe both) and ... interceptions"
@@ -1273,9 +1287,9 @@ def build(year, week, run_model=True):
                         "Carries": _num(q.get("rush_att")) if q else None,
                         "Targets": _num(q.get("targets")) if q else None,
                         "Pass att": _num(q.get("pass_att")) if q else None,
-                        "Consensus": _num((q or b or {}).get("consensus")),
+                        "Consensus": _num((q or b or {}).get("consensus")) if (q or b) else cons_pts(name_of.get(pid, "")),
                         "ETR": etr.get(A.norm(name_of.get(pid, ""))),
-                        "Ours / consensus": vs_cons(q or b, name_of.get(pid, "")),
+                        "Ours / consensus": vs_cons(q or b, name_of.get(pid, ""), g),
                         "Last 3 games": _last_games(log_rows, pid, week, box=box), "News": news.get(pid, ""),
                         "player_id": pid}
                 if q and b:

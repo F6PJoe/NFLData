@@ -2347,3 +2347,36 @@ whose last game was 4+ touches off our number; touches miss ours -> leaning 25%,
   up, a teammate was out then and is BACK   4.86->5.43 / 3.87->3.98 / 4.30->5.23   (+7 to +10 last game, -0.7 / +1.2 / -0.4 the next)
   up, same teammates                        4.58->4.66 / 4.82->5.06 / 4.89->5.09   (+6.4 last game, +0.4 the next)
   down, same teammates                      5.14->5.19 / 4.73->4.77 / 4.85->4.98
+
+### 2026-12-29 (evening) FILL-IN'S OLD GAMES, STAT RATES, WEATHER FORECAST -- only the weather and Tuesday-injury rules are live
+Change in weekly RMSE, average of the weeks, 2024/2025/2026 (wks 2-16); minus = better; (weeks better-worse).
+- Joe: "once a starter has been back and got 75%+ of the carries, his fill-in's old games count much less". RETURN_SETTLED 2 games /
+  1.0 / .25, lead .75: ALL -.0005 (8-5) / -.0001 (5-2) / -.0001 (4-6). Backs moved 1+ carry: 3 / 2 / 12, points miss
+  3.10->2.11 / 4.05->3.02 / 4.26->3.78; carries miss 2.01->1.06 / 2.91->2.01 / 4.87->5.03. RECOMMENDED (small, rarely fires).
+  Lead .55: +.0010/+.0020/-.0004. 1 game: +.0019/+.0016/-.0020. 1 game at 75%: +.0005/+.0001/-.0004. LOCKED_LEAD: worse all three.
+- Joe's broader version, "got his original workload back (carries or receptions)... has it removed from them" (weight 0): 1 game
+  back +.0011/+.0012/+.0004; 2 games +.0011/+.0013/+.0002; targets only +.0008/+.0003/+.0001; carries, 75% lead only
+  +.0009/-.0001/-.0010 (2024 RB +.0035). FAIL.
+- Stat rates by implied points / spread: yds per catch low everywhere (10.7 proj, 11.0 real), yds/att 7.01/6.96/7.06 vs 7.22/7.10/7.15,
+  comp % 65.6/65.9/65.7 vs 66.7/65.3/64.9. Corrections fitted on the other two seasons by implied points: pass yds
+  +.0010/+.0013/+.0010, rush yds +.0026/0/-.0001, pass TDs +.0024/-.0026/+.0012, all three +.0058/-.0022/+.0007. FAIL.
+- Yards +1%, catches -1%: -.0009/+.0010/+.0005, pass yds miss worse 2025-26. FAIL. Catches and completions -1% alone (REC_CAL .01):
+  +.0003/-.0002/-.0001, catches closer 5-12 / 13-4 / 10-5 weeks, comp % 64.9/65.3/65.1, yds per catch 10.79/10.66/10.85. TIE on
+  points, better on stats in 2025-26, worse in 2024. .015 the same.
+- Self-correcting from season-to-date totals (rec / yards / rush yds / TDs, 4-week ramp): rec -.0003/-.0002/+.0002 but catches
+  miss worse in 2026; yards -.0009/+.0016/+.0010; TDs +.0060/+.0014/-.0004. FAIL.
+- Weather forecast vs what was recorded, wks 12-16: wind = 1.6 + .75 x forecast same day, 2.0 + .66 x at 1-2 days, 3.2 + .51 x at
+  3-7 days; rain about .5 / .45 / .25 of the forecast.
+  ADOPTED (Joe: "yes scale down the weather early in the week"): weather.py EARLY_SCALE, 1+ days before the game, down only;
+  +1.1 mph for recorded wind running above the archive's; game day unchanged. Tuesday only: ESPN Questionable / Active dated
+  after his team's last game beats Sleeper's Out (availability.py).
+- Joe: "there needs to be a broader test, right?" ~390 cases of a back who got extra carries while a teammate was out, by the
+  starter's share of the RB carries since he came back, fill-in's carries projected > actual 2024 / 2025 / 2026: under 40%
+  8.6>9.1 / 8.8>7.3 / 10.5>9.4; 40-55% 5.8>7.8 / 7.0>7.3 / 7.0>9.0; 55-65% 5.9>6.6 / 6.2>6.4 / 5.2>5.6; 65-75% 4.3>5.0 / 4.9>4.5 /
+  5.6>6.1; 75%+ 2.2>1.8 / 3.9>5.0 / 4.7>2.8. WR / TE targets: no steady miss.
+  Every back's weeks without a bigger teammate shrunk by the teammate's role (as WR/TE already are): full strength
+  +.0034/+.0012/-.0028; half (SL_RB .5) +.0006/+.0001/-.0026, RB +.0031/-.0003/-.0113; .35 +.0002/+.0001/-.0019; full, only when
+  the starter has 55%+ since +.0022/+.0008/-.0013. HALF + the 75% rule: +.0003/+.0001/-.0024 (9-8, 8-8, 7-8), RB
+  +.0023/-.0005/-.0104, team carries miss 2026 closer 10 of 15 weeks. RECOMMENDED, waiting on Joe.
+- Joe: 1% fewer catches "seems really arbitrary" -- dropped. League catch rate updated in season (1500 targets; + the player's
+  past seasons moved with it): -.0001 all three seasons, comp % only 65.7 -> 65.7 in 2026. Not worth adding.

@@ -185,6 +185,31 @@ def _r(x):
     return "" if x is None else round(x, 1)
 
 
+# A FORECAST DAYS OUT RUNS WORSE THAN THE GAME (2026-12-29, Joe on SF, 20 mph / 5.4 mm on Tuesday for Sunday: "yes scale
+# down the weather early in the week"). Forecasts days before vs what was recorded, wks 12-16: least days before the
+# game -> (wind: a + b x forecast, rain x). Only ever scaled DOWN. Game day keeps the forecast wind and project.py's
+# RAIN_FCST_MULT, as before. Joe's own wind / rain on the Teams tab is never scaled.
+EARLY_SCALE = ((3, 4.3, 0.51, 0.26), (1, 3.1, 0.66, 0.46))
+
+
+def early_scale(row):
+    """a forecast row -> (wind the model reads, rain multiplier or None = the game-day one, days before the game)."""
+    wind = float(row["wind"]) if row.get("wind") not in (None, "") else None
+    try:
+        md = row["source"].split()[-2]
+        day = datetime.date.fromisoformat(row["gameday"])
+        made = datetime.date(day.year, int(md[:2]), int(md[3:5]))
+        if made > day + datetime.timedelta(days=60):       # a January game, forecast made in December
+            made = made.replace(year=day.year - 1)
+        days = (day - made).days
+    except Exception:
+        return wind, None, None
+    for d_, a_, b_, r_ in EARLY_SCALE:
+        if days >= d_:
+            return (None if wind is None else round(min(wind, a_ + b_ * wind), 1)), r_, days
+    return wind, None, days
+
+
 def forecast_path(year, week):
     return os.path.join(DATA, f"weather_{year}_wk{week:02d}.csv")
 

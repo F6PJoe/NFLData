@@ -1966,7 +1966,11 @@ def load_games(year):
                     temp = float(w_["temp"])
             rain = float(w_["rain_mm"]) if w_ and w_.get("rain_mm") not in (None, "") and                 r["roof"] not in ("dome", "closed") else 0.0
             if w_ and (w_.get("source") or "").startswith("forecast"):
-                rain *= RAIN_FCST_MULT             # forecast -> the measured scale the rain rule was fit on
+                wind_e, rain_e, _ = _wx.early_scale(w_)     # days before the game: scaled down (weather.py EARLY_SCALE)
+                rain *= RAIN_FCST_MULT if rain_e is None else rain_e   # -> the measured scale the rain rule was fit on
+                if rain_e is not None and wind_e is not None and not (r.get("wind") or "").strip() and \
+                        r["roof"] not in ("dome", "closed"):
+                    wind = wind_e
             if w_ and r["roof"] not in ("dome", "closed"):
                 if WX_WIND_SRC and w_.get(f"wind_{WX_WIND_SRC}") not in (None, ""):
                     wind = float(w_[f"wind_{WX_WIND_SRC}"])
