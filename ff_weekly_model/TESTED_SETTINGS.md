@@ -2316,3 +2316,34 @@ snaps this season, so the 12-24 list missed him), and a sheet add with no stats 
 - New QB cells, applied last so they are final: "QB comp %" (receivers' catches move with it, never past their targets; yards / TDs / attempts /
   targets don't) and "QB INTs" (his own line only). Calls only -- with both blank the projections are identical.
 - Last 3 games: QBs show comp/att, %, yards, pass TDs, INTs; rushing and receiving TDs are listed separately.
+
+## HOME / ROAD, RECENT TRENDS, LEARNED CORRECTION, OPEN SIDE VERSIONS (2026-12-29, Joe) -- nothing adopted
+HOME / ROAD ("Carolina is a good case"): not an input before today. Average miss home / road, players projected 5+: 2024 +.25/+.32, 2025
+-.17/-.03, 2026 +.03/-.07 (the spread and total already carry it). A unit's own home-road split of our misses so far (2+ each, shrunk) vs its next
+miss, slope 2024/25/26: team -.72/-.14/-.62, player -.15/-.19/+.07, defense +.19/+.60/-.44 -- does not carry forward. CAR 2026: home 33.6 scored
+vs 23.8 implied, road 24.4 vs 21.5; our misses are LOW both places (+24 home, +9 road a game).
+RECENT TRENDS: change per week 2024/25/26, ALL. Half-life 2.5 from wk9 +.0041/+.0029/.0000; defense EPA half-life 3 +.0007/-.0001/+.0004;
+half-life 8 from wk9 (the 12-13 "PASSES") now +.0001/-.0004/+.0004 -- no longer passes. Last-4-game miss vs next miss, wk11+: team -.05/+.06/+.02,
+defense -.25/+.20/-.09, player +.08/+.09/+.08. Player nudge (.05 x avg miss of last 4, wk11+): -.0031/-.0034/-.0019, but last 3
+-.0049/+.0017/-.0001 and last 6 -.0012/-.0015/.0000 -- tiny and depends on the window.
+LEARNED CORRECTION (boosted trees like the NBA minutes one; 40 inputs; trained on other seasons, judged on the unseen one), 2024/25/26: smallest
++.011/+.014/-.0003, bigger +.018/+.022/+.004 and +.034/+.049/+.017; ridge 2026 +.005. Fails.
+SIDE VERSIONS, locked finals (cons 5+), avg change a week vs main: noqbtd -.0016 (6-6, last five weeks -.020; backtest +.0040/-.0074/-.0003, QB
++.027/-.055/+.005); epa full strength -.0028 (8-4, last five +.010); wrpull -.0026 (4-2); without Joe's calls +.121 (0-6).
+
+## WHAT JOE'S CALLS ARE WORTH + COMPLETION % (2026-12-29, Joe) -- ATT_FIT_W .5 ADOPTED
+CALLS, wks 11-16 re-run on today's code (cons 5+, avg weekly RMSE): no input 6.671 | outs only 6.598 | outs + workload/role 6.533 | every call 6.520 |
+consensus 6.549 (yardstick only -- Joe 12-29: this replaces his consensus, no blending). CORRECTION: the frozen "_nocalls" file also ignores OUT marks (Gibbs,
+Swift, Chase Brown still projected), so main vs nocalls (-.12) overstates the calls: about half is knowing who is out. Workload + role = .065 of the
+.078; rush/tgt/tds/ypc/ptd/Teams cells ~.013. Only moves of 1+ pts keep .067. Hand-set cells: 38/39/40/65/99/124 (wks 11-16). Workload/role calls
+that LOWER a RB/WR/TE: closer 33 of 44; that RAISE one: 29 of 57. Touches miss on called players 4.79 -> 4.25 with his calls; a rule going 25%
+toward his last game 4.62 (his direction matches last game's 69%).
+COMPLETION %: too high where team targets exceed .967 of attempts (wk17 PHI 1.12, MIA 1.10, SF 1.07, BAL 1.05, CIN 1.04, BUF 1.03). Attempts halfway to
+targets/.967, points unchanged: attempts miss 7.833->7.802 / 7.536->7.499 / 7.863->7.852 (weeks 11-6, 13-4, 8-6), cmp% miss 12.80->12.58 / 11.30->11.15
+/ 10.98->10.92 (13-4, 14-3, 7-7). PASSES. Cutting targets + catches instead: pts +.0015/+.0018/+.0017 fails; QB's own cmp% on catches 2025-26 worse.
+Live wk16 check: only QB attempts move, except PIT, where Joe's comp % call (Howard 61.5) then applies to the new attempts (-.03 pts or less).
+LEANING TOWARD A PLAYER'S LAST GAME (Joe: "would break a lot of things, especially if ... the starter was out") -- FAILS, he was right. RB/WR/TE 5+ pts
+whose last game was 4+ touches off our number; touches miss ours -> leaning 25%, 2024 / 2025 / 2026:
+  up, a teammate was out then and is BACK   4.86->5.43 / 3.87->3.98 / 4.30->5.23   (+7 to +10 last game, -0.7 / +1.2 / -0.4 the next)
+  up, same teammates                        4.58->4.66 / 4.82->5.06 / 4.89->5.09   (+6.4 last game, +0.4 the next)
+  down, same teammates                      5.14->5.19 / 4.73->4.77 / 4.85->4.98

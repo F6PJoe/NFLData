@@ -400,6 +400,14 @@ PLAYS_TOTAL_RUN_W = 0.0   # ADOPTED 2026-12-05 with TD_TOTAL_W .5 rush (Joe: "th
 # yards per carry / attempt / target absorb it. A Teams-tab Plays line is left alone. None = off.
 STAT_RUN_W = None
 STAT_PASS_W = None
+# ATTEMPTS FIT THE TARGETS (ADOPTED 2026-12-29, Joe: "some of our completion percentages for QBs seem strange"). Some
+# teams came out with more targets than pass attempts (wk17 PHI 1.12 per attempt, BUF 1.03), so the catches made the
+# QB's completion % too high. As a last step the QBs' attempts move ATT_FIT_W of the way to targets / ATT_FIT_TGT
+# (.967 targets per attempt, 2024-26 actual). ONLY attempts move -- completions, yards, TDs and points don't. A team
+# with a pass rate or plays call on the Teams tab is left alone. Attempts miss 7.833 -> 7.802 / 7.536 -> 7.499 /
+# 7.863 -> 7.852 (2024/25/26), completion % miss better every season too. 0 = off.
+ATT_FIT_W = 0.5
+ATT_FIT_TGT = 0.967
 # TDs BY GAME TOTAL (test, 2026-12-04, same study). Per team-game 2024-26, lowest -> highest total vs the week avg:
 # rush TDs model .71 -> 1.06, actual .75 -> 1.38; pass TDs model 1.09 -> 2.08, actual .82 -> 1.97 -- the model's TDs
 # move too little with the total (the extra carries' yards were covering for it). TD_TOTAL_W: team TDs x
@@ -4016,6 +4024,25 @@ def stat_volume(proj):
                     v_[k_] *= g_
 
 
+def fit_attempts(proj, team_of, pos_of):
+    """ATT_FIT_W: move each team's QB attempts toward what its targets need (attempts only; points unchanged)."""
+    if not ATT_FIT_W:
+        return
+    tot_ = {}
+    for p_, v_ in proj.items():
+        t_ = tot_.setdefault(team_of.get(p_), [0.0, 0.0])
+        t_[0] += v_.get("targets", 0.0) or 0.0
+        t_[1] += (v_.get("pass_att", 0.0) or 0.0) if pos_of.get(p_) == "QB" else 0.0
+    for p_, v_ in proj.items():
+        tm_ = team_of.get(p_)
+        tg_, at_ = tot_[tm_]
+        adj_ = _TEAM_ADJ.get(tm_, {})
+        if (not tm_ or pos_of.get(p_) != "QB" or not v_.get("pass_att") or at_ < 15 or tg_ < 15
+                or adj_.get("pass_rate") or adj_.get("plays")):
+            continue
+        v_["pass_att"] *= 1 + ATT_FIT_W * (tg_ / ATT_FIT_TGT / at_ - 1)
+
+
 def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                  eff, lg, imp_to_td, tgt_per_att, active, avail=None,
                  qb_patt=None, qb_ratt=None, qb_eff=None,
@@ -7174,6 +7201,7 @@ def main():
                 print(f"  YPC: {name.get(pid_, pid_)} -- {y_:g} yds/carry (sheet): rushing yds "
                       f"{old_:.1f} -> {proj[pid_]['rush_yds']:.1f}")
         stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
+        fit_attempts(proj, active, pos)     # QB attempts fit the team's targets; before his comp % call, so that is final
         # QB COMP % / QB INTs from the sheet (2026-12-25, Joe, on Mayfield: "I should prob be able to tweak those too").
         # Last, so his number is final. Completions = his attempts x the %; his receivers' catches scale with them (never
         # more than their targets). Yards, TDs, attempts and targets don't move. INTs change only the QB's own line.
@@ -7403,6 +7431,11 @@ def main():
         if STAT_RUN_W is not None or STAT_PASS_W is not None:
             proj = {k: dict(v) for k, v in proj.items()}
             stat_volume(proj)
+        if ATT_FIT_W:
+            proj = {k: dict(v) for k, v in proj.items()}
+            wk_ = {r["player_id"]: r for r in by_week[w] if r["player_id"] in proj}
+            fit_attempts({k: proj[k] for k in wk_}, {k: r["team"] for k, r in wk_.items()},
+                         {k: r["position"] for k, r in wk_.items()})
         for r in by_week[w]:
             pid = r["player_id"]
             if pid not in proj:

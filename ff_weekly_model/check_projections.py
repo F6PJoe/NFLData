@@ -392,6 +392,20 @@ def regression_tests(year=2026):
                 and t3_["plays"] == "68" and t3_["pass_rate"] == str(round(40 / 68, 4)),
                 "kneel-downs come out of a QB's carries / yards and his team's runs and plays", f"{kr_} {t3_}"))
 
+    # QB attempts fit the team's targets (Allen 26.6 att with 1.03 targets per attempt -> 71.8% completions, 12-29)
+    old_adj = P._TEAM_ADJ
+    P._TEAM_ADJ = {"SET": {"pass_rate": 0.6}}
+    try:
+        pj_ = {f"{k}{t}": dict(v) for t in ("BUF", "SET") for k, v in
+               {"q": {"pass_att": 26.6, "pass_cmp": 19.1, "pass_yds": 245.0}, "w": {"targets": 27.4, "rec": 19.1}}.items()}
+        P.fit_attempts(pj_, {k: k[1:] for k in pj_}, {k: "QB" if k[0] == "q" else "WR" for k in pj_})
+    finally:
+        P._TEAM_ADJ = old_adj
+    b_ = pj_["qBUF"]
+    res.append((26.6 < b_["pass_att"] < 27.4 / 0.967 and b_["pass_cmp"] == 19.1 and b_["pass_yds"] == 245.0
+                and pj_["wBUF"] == {"targets": 27.4, "rec": 19.1} and pj_["qSET"]["pass_att"] == 26.6,
+                "QB attempts move toward the team's targets, nothing else does, and a pass rate call is left alone", f"{pj_}"))
+
     # one-back guard
     res.append((P.rb_backup_need([0.9]) > 0, "a team with one back gets an unnamed backup", ""))
     res.append((P.rb_backup_need([0.8, 0.05]) == 0, "a workhorse with a real (small) backup is left alone", ""))
