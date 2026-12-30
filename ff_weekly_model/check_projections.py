@@ -437,6 +437,16 @@ def regression_tests(year=2026):
     res.append((fl_ == ["A"] and out_ == {"A": ("3.5", "50"), "B": ("-4", "40"), "C": ("", "")},
                 "a blank betting line keeps the last good one", f"{fl_} {out_}"))
 
+    # the matchup step moves the QB's completions with his receivers' catches, like his yards (2026-12-29)
+    import matchups as MU
+    mm_ = MU.EpaMatchups.__new__(MU.EpaMatchups)
+    mm_.factors = lambda d, p: {"catch": 1.1, "ypt": 1.1} if p == "WR" else {}
+    mo_ = mm_.apply({"q": {"pass_att": 30.0, "pass_cmp": 20.0, "pass_yds": 200.0, "pass_td": 1.0},
+                     "w": {"targets": 20.0, "rec": 12.0, "rec_yds": 150.0, "rec_td": 1.0}, "t": {"targets": 10.0, "rec": 8.0, "rec_yds": 50.0}},
+                    5, {"q": "A", "w": "A", "t": "A"}, {"q": "QB", "w": "WR", "t": "TE"}, {("A", 5): "B"})
+    res.append((abs(mo_["q"]["pass_cmp"] - mo_["w"]["rec"] - mo_["t"]["rec"]) < 1e-9 and mo_["q"]["pass_cmp"] > 21,
+                "QB completions follow his receivers' catches through the matchup step", f"{mo_['q']} {mo_['w']}"))
+
     # an early forecast is scaled down, a game-day one is not (SF wk17, 20 mph / 5.4 mm on Tuesday for Sunday, 12-29)
     import weather as W
     f_ = lambda made, wind: W.early_scale({"source": f"forecast nbm {made} 09:00", "gameday": "2027-01-03", "wind": wind})

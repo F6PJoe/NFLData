@@ -2403,3 +2403,12 @@ THIS SEASON'S OWN COMPLETION % (Joe: "move it more toward this season's rate for
 the saved lines. Both ways, 90+ att, up to 50%: pts -.0005/+.0002/+.0004, catches miss -.0015/+.0008/-.0003 -- FAIL (a HIGHER season rate did not
 carry in 2025-26). DOWN ONLY, 90+ att, 25% of the way: pts +.0001/+.0001/+.0001 (6-9, 8-8, 7-7), catches -.0004/-.0007/-.0015 (8-7, 9-7, 9-5),
 cmp% miss -.01/.00/+.03. A tie on points, catches closer every season. 35% the same; 30+ att +.0001/+.0005/+.0005. ADOPTED (Joe: "yes push the comp % fix"), CMP_SEASON.
+
+### 2026-12-29 (night) COMPLETIONS VS CATCHES (Joe on Bryce Young's 22.4) -- FIX
+The matchup step (and the exception list) moved receivers' catches and the QB's yards / TDs but not his completions. Now they follow.
+Team gap |completions - catches| .41/.41/.53 -> .12/.10/.12 (2024/25/26). Completions miss +.017 (7-10) / -.046 (13-4) / +.007 (7-8);
+comp % miss +.016 / -.219 / -.118; points and catches even (-.0001/.0000/-.0002).
+SEASON AVERAGES, 2026 wk6-16, change per +1 of season average, ours / consensus / REAL: WR rec TD .39/.51/.26 (n463), RB rush TD .55/.50/.55 (n359),
+WR targets .83/.77/.68, WR yds .81/.74/.69. Consensus Tue -> lock (wk12-16): WR TD .60 -> .60, RB TD .51 -> .53 (no early-week effect).
+TOP 12 WR a week by CONSENSUS (n168) ours/cons/REAL: tgt 9.17/9.25/8.86, yds 82.6/81.5/79.7, TD .51/.56/.49, pts 14.48/14.60/13.88 -- not low.
+WATCH: TE rec TDs real/ours 2026 wk9+ .75 (all 2026 .89), WR 1.08; 2025 was the reverse (TE 1.19, WR .89), so no fixed correction.

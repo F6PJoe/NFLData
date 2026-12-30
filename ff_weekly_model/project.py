@@ -3785,6 +3785,7 @@ def exlist_apply(proj, adds, team_of=None, pos_of=None):
                     proj[q] = dict(proj[q])
                     proj[q]["pass_yds"] = proj[q].get("pass_yds", 0.0) + share_ * gain_["rec_yds"] * w_
                     proj[q]["pass_td"] = proj[q].get("pass_td", 0.0) + share_ * gain_["rec_td"] * w_
+                    proj[q]["pass_cmp"] = proj[q].get("pass_cmp", 0.0) + share_ * gain_["rec"] * w_
     return done
 
 

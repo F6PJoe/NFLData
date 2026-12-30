@@ -140,7 +140,7 @@ class Matchups:
             f = {pid: self.factors(d, pos.get(pid)) for pid in pids}
             skill = [p for p in pids if pos.get(p) in SKILL]
             old = {k: sum(out[p].get(k, 0.0) for p in skill)
-                   for k in ("targets", "rush_att", "rec_td", "rush_td", "rec_yds")}
+                   for k in ("targets", "rush_att", "rec_td", "rush_td", "rec_yds", "rec")}
             # volume: re-split the team's targets and carries by position
             for p in skill:
                 v, g = out[p], f[p]
@@ -176,12 +176,15 @@ class Matchups:
                         out[p][key] *= old[key] / new
             # the QB throws what his receivers catch
             yds_new = sum(out[p]["rec_yds"] for p in skill)
+            rec_new = sum(out[p]["rec"] for p in skill)
             for p in pids:
                 if pos.get(p) != "QB":
                     continue
                 v, g = out[p], f[p]
                 if old["rec_yds"] > 0:
                     v["pass_yds"] = v.get("pass_yds", 0.0) * yds_new / old["rec_yds"]
+                if old["rec"] > 0 and v.get("pass_cmp"):     # completions too (2026-12-29: BAL 21.1 vs 22.3 catches)
+                    v["pass_cmp"] *= rec_new / old["rec"]
                 v["pass_int"] = v.get("pass_int", 0.0) * g.get("int", 1.0)
                 v["rush_yds"] = v.get("rush_yds", 0.0) * g.get("qbypc", 1.0)
                 q_ = g.get("ypa")

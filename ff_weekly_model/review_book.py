@@ -1095,8 +1095,8 @@ def build(year, week, run_model=True):
                      ("rTD", f_(q.get("rush_td")), f_(c.get("Rush TD")), 2)]
         elif q.get("pos") == "RB":
             parts = [("car", f_(q.get("rush_att")), f_(c.get("Rush Att")), 1), ("ryds", f_(q.get("rush_yds")), f_(c.get("Rush Yds")), 1),
-                     ("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("TD", f_(q.get("rush_td")) + f_(q.get("rec_td")),
-                                                                              f_(c.get("Rush TD")) + f_(c.get("Rec TD")), 2)]
+                     ("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("rec", f_(q.get("rec")), f_(c.get("Rec")), 1),
+                     ("TD", f_(q.get("rush_td")) + f_(q.get("rec_td")), f_(c.get("Rush TD")) + f_(c.get("Rec TD")), 2)]
         else:
             parts = [("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("rec", f_(q.get("rec")), f_(c.get("Rec")), 1),
                      ("yds", f_(q.get("rec_yds")), f_(c.get("Rec Yds")), 1), ("TD", f_(q.get("rec_td")), f_(c.get("Rec TD")), 2)]
