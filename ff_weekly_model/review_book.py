@@ -78,7 +78,7 @@ COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set 
         "Last 4 avg", "Last 3 games", "Note / news", "player_id"]
 # 2026-12-29 (Joe): Note + News are one read-only column, Injury is part of Status; Flag, Source, Change, Carries, Car chg,
 # Targets, Tgt chg and Pass att are gone ("I never use these columns")
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 18, 13, 13, 70, 70, 12]
+WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 42, 38, 32, 90, 80, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -518,8 +518,20 @@ def ref_looks(q, c, h):
     return out
 
 
-def hist_box(pos, games):
-    """His averages a game over `games`, one stat a line in the same order as the Ours / consensus cell."""
+# stats side by side, the same lines in Ours / consensus, Season avg and Last 4 avg (2026-12-29, Joe: "make it so the row is
+# not as tall": a QB was 10 lines, now 4)
+BOX_LINES = {"QB": (("att", "cmp"), ("cmp%", "yds"), ("TD", "INT"), ("car", "ryds", "rTD")), "RB": (("car", "ryds"), ("tgt", "rec"), ("TD",)),
+             "WR": (("tgt", "rec"), ("yds", "TD")), "TE": (("tgt", "rec"), ("yds", "TD"))}
+
+
+def stat_box(pos, texts):
+    """{stat: text} -> the cell: 'att 34.4 · cmp 22.1' lines, laid out by BOX_LINES."""
+    return "\n".join(" · ".join(f"{k} {texts[k]}" for k in line) for line in BOX_LINES[pos])
+
+
+def hist_box(pos, games, want=None):
+    """His averages a game over `games`, laid out like the Ours / consensus cell. The number of games is added at the end
+    (with `want`: only when there are fewer than that)."""
     if not games:
         return ""
     t = lambda *k: sum(_num(g.get(x)) or 0.0 for g in games for x in k)
@@ -535,7 +547,7 @@ def hist_box(pos, games):
     else:
         parts = [("tgt", a("targets"), 1), ("rec", a("receptions"), 1), ("yds", a("receiving_yards"), 1), ("TD", a("receiving_tds"), 2)]
     fmt = lambda x, nd: f"{x:.{nd}f}".lstrip("0") if nd == 2 and x < 1 else f"{x:.{nd}f}"
-    return "\n".join([f"{k} {fmt(v, nd)}" for k, v, nd in parts] + [f"({n} game{'s' if n != 1 else ''})"])
+    return stat_box(pos, {k: fmt(v, nd) for k, v, nd in parts}) + ("" if want and n >= want else f"  ({n} g)")
 
 
 def _sheet_num_safe(x):
@@ -927,7 +939,7 @@ KEY_INFO = [      # the read-only columns
                 "2026 the real number usually landed part of the way there. Only gaps that held up are marked -- WR targets that "
                 "look low and a big TD average by itself did not. It changes nothing by itself."),
     ("Ours / consensus", "Our projected stats next to the sites' average."),
-    ("Season avg / Last 4 avg", "What he has really averaged a game, one stat a line in the same order as Ours / consensus."),
+    ("Season avg / Last 4 avg", "What he has really averaged a game, laid out like Ours / consensus."),
     ("Last 3 games", "His last three games: injury, practice, snaps, left early."),
     ("Note / news", "Automatic notes (e.g. ESPN status) and the latest news about him."),
 ]
@@ -1082,7 +1094,7 @@ def build(year, week, run_model=True):
             parts = [("tgt", f_(q.get("targets")), f_(c.get("Targets")), 1), ("rec", f_(q.get("rec")), f_(c.get("Rec")), 1),
                      ("yds", f_(q.get("rec_yds")), f_(c.get("Rec Yds")), 1), ("TD", f_(q.get("rec_td")), f_(c.get("Rec TD")), 2)]
         fmt = lambda x, nd: f"{x:.{nd}f}".lstrip("0") if nd == 2 and x < 1 else f"{x:.{nd}f}"
-        return "\n".join(f"{k} {fmt(a, nd)}/{fmt(b, nd)}" for k, a, b, nd in parts)   # one stat a line (wraps)
+        return stat_box(q["pos"], {k: f"{fmt(a, nd)}/{fmt(b, nd)}" for k, a, b, nd in parts})
     short = {"Did Not Participate In Practice": "DNP", "Limited Participation in Practice": "LIMITED",
              "Full Participation in Practice": "FULL"}
 
@@ -1276,7 +1288,7 @@ def build(year, week, run_model=True):
                 looks_ = [] if locked else ref_looks(q or {}, cons_line.get(A.norm(name_of.get(pid, ""))) or {}, h_)
                 worth.extend((REF_PTS[x[0]] * min(abs(x[3] - x[2]), abs(x[4] - x[2])), tm, vals["Player"], g) + x for x in looks_)
                 vals["Look at"] = "\n".join(f"{x[0]} {x[1].lower()}" for x in looks_)
-                vals["Season avg"], vals["Last 4 avg"] = hist_box(g, h_), hist_box(g, h_[-4:])
+                vals["Season avg"], vals["Last 4 avg"] = hist_box(g, h_), hist_box(g, h_[-4:], 4)
                 inj_ = str(vals["Injury"] or "")
                 show_ = dict(vals, Status=" -- ".join(x for x in (st, inj_ if inj_.lower() not in (st or "").lower() else "") if x))
                 show_["Note / news"] = " | ".join(x for x in (note, news.get(pid, "")) if x)
