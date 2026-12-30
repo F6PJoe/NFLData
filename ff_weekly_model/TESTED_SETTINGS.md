@@ -2412,3 +2412,9 @@ SEASON AVERAGES, 2026 wk6-16, change per +1 of season average, ours / consensus 
 WR targets .83/.77/.68, WR yds .81/.74/.69. Consensus Tue -> lock (wk12-16): WR TD .60 -> .60, RB TD .51 -> .53 (no early-week effect).
 TOP 12 WR a week by CONSENSUS (n168) ours/cons/REAL: tgt 9.17/9.25/8.86, yds 82.6/81.5/79.7, TD .51/.56/.49, pts 14.48/14.60/13.88 -- not low.
 WATCH: TE rec TDs real/ours 2026 wk9+ .75 (all 2026 .89), WR 1.08; 2025 was the reverse (TE 1.19, WR .89), so no fixed correction.
+"LOOK AT" MARKS on the team tabs (display only): consensus AND season average both on one side of ours, 2026 wk5-16, ours -> real: RB TDs low
+.47 -> .54 (n79), high .70 -> .59 (68); WR TDs low .33 -> .42 (69), high .39 -> .32 (37); TE TDs high .41 -> .16 (55); RB carries low 12.1 -> 13.2,
+high 15.5 -> 14.8; RB targets low 2.8 -> 4.0, high 4.4 -> 3.1; WR targets high 7.4 -> 5.7; TE targets high 6.6 -> 5.6. Not marked (went the other
+way): WR targets low 6.4 -> 5.7, TE TDs low .21 -> .08; season average alone higher (TDs): ours .45, real .37.
+OUR PAST MISSES ON A PLAYER do not carry forward (2024-26, slope of next miss on average miss so far): RB TD -.01/-.20/+.23, WR TD +.27/+.11/-.07,
+WR pts +.15/+.14/-.24, QB pts .00/+.14/+.07. RB carries is the exception: +.10/+.21/+.38.

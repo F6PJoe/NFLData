@@ -447,6 +447,11 @@ def regression_tests(year=2026):
     res.append((abs(mo_["q"]["pass_cmp"] - mo_["w"]["rec"] - mo_["t"]["rec"]) < 1e-9 and mo_["q"]["pass_cmp"] > 21,
                 "QB completions follow his receivers' catches through the matchup step", f"{mo_['q']} {mo_['w']}"))
 
+    # "Look at" column: marked only when consensus and the season average are both on the same side of ours (2026-12-29)
+    rm_ = [RB.ref_mark("RB", "TDs", .71, .84, 1.33), RB.ref_mark("RB", "TDs", .98, .74, .80), RB.ref_mark("RB", "TDs", .71, .84, .60),
+           RB.ref_mark("WR", "Targets", 6.0, 7.5, 8.0), RB.ref_mark("WR", "Targets", 8.0, 7.0, 6.5), RB.ref_mark("TE", "TDs", .4, None, .2)]
+    res.append((rm_ == ["LOW", "HIGH", "", "", "HIGH", ""], "the Look at column marks only agreed, tested gaps", f"{rm_}"))
+
     # an early forecast is scaled down, a game-day one is not (SF wk17, 20 mph / 5.4 mm on Tuesday for Sunday, 12-29)
     import weather as W
     f_ = lambda made, wind: W.early_scale({"source": f"forecast nbm {made} 09:00", "gameday": "2027-01-03", "wind": wind})

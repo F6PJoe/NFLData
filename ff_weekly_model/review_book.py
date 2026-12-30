@@ -73,11 +73,12 @@ PTDS = "0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5"   # QB pass TDs dropdown (2026-11-2
 PPCTS = "80,85,90,95,105,110,115,120,125"       # QB passing % dropdown (2026-12-02)
 CPCTS = "56,58,60,62,64,66,68,70,72"         # QB comp % dropdown (2026-12-25)
 INTSV = "0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.25,1.5"   # QB INTs dropdown (2026-12-25)
-COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set targets", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB INTs", "Note", "Flag",
-        "Status", "Practice", "Injury", "Source", "Model pts", "With calls", "Change", "Carries",
-        "Car chg", "Targets", "Tgt chg", "Pass att", "Consensus", "ETR", "Ours / consensus", "Last 3 games", "News",
-        "player_id"]
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 8, 18, 40, 16, 26, 14, 12, 8, 8, 7, 7, 7, 7, 7, 7, 9, 6, 24, 70, 70, 12]
+COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set targets", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB INTs",
+        "Status", "Practice", "Model pts", "With calls", "Consensus", "ETR", "Look at", "Ours / consensus", "Season avg",
+        "Last 4 avg", "Last 3 games", "Note / news", "player_id"]
+# 2026-12-29 (Joe): Note + News are one read-only column, Injury is part of Status; Flag, Source, Change, Carries, Car chg,
+# Targets, Tgt chg and Pass att are gone ("I never use these columns")
+WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 18, 13, 13, 70, 70, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -199,7 +200,7 @@ def read_edits(year, week):
             pid = get("player_id")
             if not pid:
                 continue
-            e = {k: get(name) for k, name in EDIT_COLS.items()}
+            e = {k: get(name) for k, name in EDIT_COLS.items() if name in col or k != "note"}   # no Note column since 12-29
             e["role"] = e["role"].upper()
             e.update(team=ws.title, player=get("Player"), pos=get("Pos"))
             out[pid] = e
@@ -474,6 +475,69 @@ def write_teams(ws, year, week, order, games, now, sty):
     ws.sheet_properties.tabColor = "375623"
 
 
+# LOOK AT / SEASON AVG / LAST 4 AVG columns (2026-12-29, Joe: "hard for me to make calls when I don't have those kinds of stats in front of me ...
+# a reference might be helpful to make better decisions on the tweaks"; "put it on the team
+# tab"). Read only. A number is marked only when consensus AND his season average are both on the same side of
+# ours by the gap below, and only for the kinds of gap that held up in 2026 weeks 5-16 (ours -> real): RB TDs low .47 -> .54,
+# high .70 -> .59; WR TDs low .33 -> .42, high .39 -> .32; TE TDs high .41 -> .16; RB carries low 12.1 -> 13.2, high 15.5 ->
+# 14.8; RB targets low 2.8 -> 4.0, high 4.4 -> 3.1; WR targets high 7.4 -> 5.7; TE targets high 6.6 -> 5.6. NOT marked: WR
+# targets low (6.4 -> 5.7) and TE TDs low (.21 -> .08) went the other way. Nothing here feeds the model.
+REF_GAP = {"TDs": 0.10, "Carries": 1.0, "Targets": 0.7}
+REF_MARK = {("RB", "TDs"): "LH", ("WR", "TDs"): "LH", ("TE", "TDs"): "H", ("RB", "Carries"): "LH", ("RB", "Targets"): "LH",
+            ("WR", "Targets"): "H", ("TE", "Targets"): "H"}
+REF_PTS = {"TDs": 6.0, "Carries": 0.6, "Targets": 1.0}       # rough points per unit, only to order the list
+REF_MIN = 4.0                                                # half-PPR points (ours or consensus) to be marked
+
+
+def ref_mark(pos, stat, ours, cons, season):
+    """'LOW' / 'HIGH' if our number is worth a look, else ''."""
+    if None in (ours, cons, season):
+        return ""
+    g_, how_ = REF_GAP[stat], REF_MARK.get((pos, stat), "")
+    if "L" in how_ and cons - ours >= g_ - 1e-9 and season - ours >= g_ - 1e-9:
+        return "LOW"
+    if "H" in how_ and ours - cons >= g_ - 1e-9 and ours - season >= g_ - 1e-9:
+        return "HIGH"
+    return ""
+
+
+def ref_looks(q, c, h):
+    """[(stat, 'LOW' / 'HIGH', ours, consensus, season average, last 4)] worth a look for one player: q his projection,
+    c his consensus line ({} = none), h his games this season (4+ needed)."""
+    pos, out = q.get("pos"), []
+    pts = max(_num(x) or 0.0 for x in (q.get("half_ppr"), c.get("Fantasy Points (Half-PPR)"), c.get("Fantasy Points (Half)")))
+    if pos not in ("RB", "WR", "TE") or not c or len(h) < 4 or pts < REF_MIN:
+        return out
+    f_ = lambda r, ks: sum(_num(r.get(k)) or 0.0 for k in ks)
+    for stat, a, b, k in (("TDs", ("rush_td", "rec_td"), ("Rush TD", "Rec TD"), ("rushing_tds", "receiving_tds")),
+                          ("Carries", ("rush_att",), ("Rush Att",), ("carries",)), ("Targets", ("targets",), ("Targets",), ("targets",))):
+        v = (f_(q, a), f_(c, b), sum(f_(r, k) for r in h) / len(h), sum(f_(r, k) for r in h[-4:]) / len(h[-4:]))
+        m = ref_mark(pos, stat, *v[:3])
+        if m:
+            out.append((stat, m) + v)
+    return out
+
+
+def hist_box(pos, games):
+    """His averages a game over `games`, one stat a line in the same order as the Ours / consensus cell."""
+    if not games:
+        return ""
+    t = lambda *k: sum(_num(g.get(x)) or 0.0 for g in games for x in k)
+    a, n = (lambda *k: t(*k) / len(games)), len(games)
+    if pos == "QB":
+        parts = [("att", a("attempts"), 1), ("cmp", a("completions"), 1),
+                 ("cmp%", 100 * t("completions") / t("attempts") if t("attempts") else 0.0, 1), ("yds", a("passing_yards"), 1),
+                 ("TD", a("passing_tds"), 2), ("INT", a("passing_interceptions"), 2), ("car", a("carries"), 1),
+                 ("ryds", a("rushing_yards"), 1), ("rTD", a("rushing_tds"), 2)]
+    elif pos == "RB":
+        parts = [("car", a("carries"), 1), ("ryds", a("rushing_yards"), 1), ("tgt", a("targets"), 1), ("rec", a("receptions"), 1),
+                 ("TD", a("rushing_tds", "receiving_tds"), 2)]
+    else:
+        parts = [("tgt", a("targets"), 1), ("rec", a("receptions"), 1), ("yds", a("receiving_yards"), 1), ("TD", a("receiving_tds"), 2)]
+    fmt = lambda x, nd: f"{x:.{nd}f}".lstrip("0") if nd == 2 and x < 1 else f"{x:.{nd}f}"
+    return "\n".join([f"{k} {fmt(v, nd)}" for k, v, nd in parts] + [f"({n} game{'s' if n != 1 else ''})"])
+
+
 def _sheet_num_safe(x):
     try:
         return _sheet_num(str(x).strip())
@@ -507,6 +571,9 @@ def _sync(year, week):
     sync_teams(year, week)
     sp = state_path(year, week)
     state = json.load(open(sp, encoding="utf-8")) if os.path.exists(sp) else {}
+    no_note = {pid for pid, e in edits.items() if "note" not in e}      # notes stay as they are on the CSV
+    for pid in no_note:
+        edits[pid]["note"] = _edit_tuple(state.get(pid))[EDIT_KEYS.index("note")]
     changed = {pid: e for pid, e in edits.items() if _edit_tuple(state.get(pid)) != _edit_tuple(e)}
     if not changed:
         return 0
@@ -530,7 +597,8 @@ def _sync(year, week):
             rows.append(r)
             by_pid[pid] = r
         for k in EDIT_KEYS:
-            r[SHEET_COLS[k]] = e[k]
+            if k != "note" or pid not in no_note:
+                r[SHEET_COLS[k]] = e[k]
     tmp = path + ".tmp"
     with open(tmp, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields)
@@ -558,57 +626,6 @@ def _read_csv(path, enc="utf-8"):
         return []
     with open(path, newline="", encoding=enc) as fh:
         return list(csv.DictReader(fh))
-
-
-TD_CHECK_MIN = {"car": 50, "tgt": 30}   # his volume this season before his own rate is shown
-TD_CHECK_GAP = 0.12                     # flag when his own rate x this week's volume is this far from the model
-TD_CHECK_K = {"car": 100.0, "tgt": 60.0}   # his rate blended toward the position's by this many carries / targets
-TD_CHECK_MIN_PTS = 6.0                  # only players the model projects for this many half-PPR points
-TD_CHECK_SHOW = False                   # off: the flag's number lost to the model in 2024, 2025 AND 2026
-
-
-def td_check(year, week):
-    """TD CHECK flags (2026-12-14, Joe on Woody Marks -- 2 TDs all season, projected 0.53; "build the flag ... in the
-    notes like the exception / call recommendations"). For each RB / WR / TE in this week's projections: his own TDs
-    per carry and per target this season (weeks before this one) x the model's projected carries / targets this week,
-    against the model's TDs. Shown when they differ by TD_CHECK_GAP+ -- a suggestion for the Set TDs cell, never
-    applied (no TD-rate rule passed the backtest: TESTED_SETTINGS.md 2026-12-14). Own data only, no consensus."""
-    out = {}
-    st_path = os.path.join(DATA, f"stats_player_week_{year}.csv")
-    pj_path = os.path.join(DATA, f"projections_{year}_wk{week:02d}.csv")
-    if not (os.path.exists(st_path) and os.path.exists(pj_path)):
-        return out
-    own = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])   # carries, rush TDs, targets, rec TDs
-    lg = collections.defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
-    f = lambda r, k: float(r.get(k) or 0) if (r.get(k) or "") not in ("NA",) else 0.0
-    for r in csv.DictReader(open(st_path, encoding="utf-8")):
-        if r.get("season_type") != "REG" or int(r["week"]) >= week or r.get("position") not in ("RB", "WR", "TE"):
-            continue
-        v = (f(r, "carries"), f(r, "rushing_tds"), f(r, "targets"), f(r, "receiving_tds"))
-        for d in (own[r["player_id"]], lg[r["position"]]):
-            for i in range(4):
-                d[i] += v[i]
-    for r in csv.DictReader(open(pj_path, encoding="utf-8-sig")):
-        pid, pos = r["player_id"], r["pos"]
-        if pos not in ("RB", "WR", "TE") or pid not in own or float(r.get("half_ppr") or 0) < TD_CHECK_MIN_PTS:
-            continue
-        c, rtd, t, ctd = own[pid]
-        pc, pt = float(r.get("rush_att") or 0), float(r.get("targets") or 0)
-        m_rush, m_rec = float(r.get("rush_td") or 0), float(r.get("rec_td") or 0)
-        parts, own_td, mod_td = [], 0.0, 0.0
-        L = lg[pos]
-        if c >= TD_CHECK_MIN["car"] and pc >= 3:
-            k_ = TD_CHECK_K["car"]
-            own_td += pc * (rtd + k_ * L[1] / L[0]) / (c + k_); mod_td += m_rush
-            parts.append(f"{rtd:.0f} rush TD on {c:.0f} car ({100 * rtd / c:.1f}%, {pos}s {100 * L[1] / L[0]:.1f}%)")
-        if t >= TD_CHECK_MIN["tgt"] and pt >= 2:
-            k_ = TD_CHECK_K["tgt"]
-            own_td += pt * (ctd + k_ * L[3] / L[2]) / (t + k_); mod_td += m_rec
-            parts.append(f"{ctd:.0f} rec TD on {t:.0f} tgt ({100 * ctd / t:.1f}%, {pos}s {100 * L[3] / L[2]:.1f}%)")
-        if parts and abs(own_td - mod_td) >= TD_CHECK_GAP:
-            out[pid] = (f"TD CHECK: {'; '.join(parts)} -- his rate (blended toward the league) x this week's volume = {own_td:.2f} TDs, "
-                        f"model {mod_td:.2f}. Set TDs if you agree (not applied).")
-    return out
 
 
 def exlist_rows(year, week):
@@ -866,7 +883,6 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "Blank = the model's.", "65  =  completes 65% of his passes"),
     ("QB INTs", "a number -- QB rows only",
      "His INTERCEPTIONS (2 points off each). Nothing else changes. Blank = the model's.", "0.6  =  0.6 interceptions"),
-    ("Note", "anything", "For you only -- the model ignores it.", ""),
     ("Teams tab: Wind (mph) / Rain (mm)", "a number",
      "Your read of the game's weather (e.g. a pregame weather update) -- replaces the forecast for BOTH teams in "
      "that game; the model's wind and rain cuts then run on your numbers. Wind = sustained mph at kickoff. Rain = "
@@ -902,19 +918,18 @@ KEY_CALLS = [     # (type this in Call, what it does)
 KEY_INFO = [      # the read-only columns
     ("Model role", "Where the model ranks him at his position on his team (RB1 = most work). OUT = on the roster but the "
                    "model gives him nothing (inactive, reserve, buried); Status says why. PLAY in Call turns him on."),
-    ("Status / Practice / Injury", "Official injury report and practice (days in brackets); otherwise his "
+    ("Status / Practice", "Official injury report and practice (days in brackets); otherwise his "
                                    "roster status or Sleeper's tag."),
-    ("Source", "Why he is listed: injury report, Sleeper, news, played last week -- or manual (you made a call)."),
     ("Model pts", "Half-PPR points from the model alone -- none of your calls."),
     ("With calls", "Half-PPR points with ALL your calls in (his and his teammates')."),
-    ("Change", "With calls minus Model pts (green = up, red = down)."),
-    ("Carries / Car chg", "Projected carries with your calls, and the change from the model alone."),
-    ("Targets / Tgt chg", "Projected targets with your calls, and the change."),
-    ("Pass att", "Projected pass attempts (QBs)."),
     ("Consensus / ETR", "The sites' half-PPR projections, to compare."),
-    ("Flag", "Claude's flags: WATCH = the model is routinely wrong on him the same way (suggested call); GAP = 3+ pts from consensus and ETR, with why. Read-only."),
+    ("Look at", "Our number looks low (blue) or high (orange): consensus AND his season average are both on that side of it. In "
+                "2026 the real number usually landed part of the way there. Only gaps that held up are marked -- WR targets that "
+                "look low and a big TD average by itself did not. It changes nothing by itself."),
+    ("Ours / consensus", "Our projected stats next to the sites' average."),
+    ("Season avg / Last 4 avg", "What he has really averaged a game, one stat a line in the same order as Ours / consensus."),
     ("Last 3 games", "His last three games: injury, practice, snaps, left early."),
-    ("News", "The latest news item about him."),
+    ("Note / news", "Automatic notes (e.g. ESPN status) and the latest news about him."),
 ]
 
 
@@ -991,40 +1006,6 @@ def build(year, week, run_model=True):
     if synced is None:
         sys.exit("  WORKBOOK NOT REBUILT -- its edits could not be copied into the sheet (above)")
     w2 = f"{week:02d}"
-    # FLAG column on the team tabs (Joe 2026-11-14: "put a note next to the player on the review
-    # sheet instead of me having to go back and forth"): watch-list suggestion + big-gap reason
-    flags_ = {}
-    _wl = os.path.join(DATA, "watch_list.csv")
-    if os.path.exists(_wl):
-        for w_ in csv.DictReader(open(_wl, encoding="utf-8")):
-            flags_[w_["player_id"]] = f"WATCH: suggest {w_['suggested']} -- {w_['why']}"
-    # EXCEPTION LIST (project.py EXLIST, 2026-11-18): the model's own repeated target misses, applied by the model
-    for x_ in exlist_rows(year, week):
-        if x_.get("skipped_for_call") == "yes":
-            txt = (f"LIST: low on targets {x_['games_low']} of {x_['games']} games (avg {float(x_['avg_tgt_miss']):+.1f}) "
-                   f"-- not applied, your call wins")
-        else:
-            txt = (f"LIST since wk{x_['on_since_wk']}: low on targets {x_['games_low']} of {x_['games']} games "
-                   f"(avg {float(x_['avg_tgt_miss']):+.1f}) -- model adds +{float(x_['added_tgt']):.1f} targets, "
-                   f"+{float(x_['added_pts']):.1f} pts; comes off after a game under his projected targets")
-        pid_ = x_["player_id"]
-        flags_[pid_] = (flags_[pid_] + " | " + txt) if pid_ in flags_ else txt
-    # TD CHECK (2026-12-14) -- built, then NOT shown: following it was worse than the model every season (2024-26),
-    # TESTED_SETTINGS.md. TD_CHECK_SHOW turns it on.
-    if TD_CHECK_SHOW:
-        for pid_, txt in td_check(year, week).items():
-            flags_[pid_] = (flags_[pid_] + " | " + txt) if pid_ in flags_ else txt
-    _gp = os.path.join(DATA, f"gap_report_{year}_wk{w2}.csv")
-    if os.path.exists(_gp):
-        _pid_by = {}
-        for r_ in csv.DictReader(open(os.path.join(DATA, f"projections_{year}_wk{w2}.csv"), encoding="utf-8-sig")):
-            _pid_by[(r_["player"], r_["team"])] = r_["player_id"]
-        for g_ in csv.DictReader(open(_gp, encoding="utf-8-sig")):
-            pid_ = _pid_by.get((g_["player"], g_["team"]))
-            if pid_:
-                txt = (f"GAP: ours {g_['ours']} vs consensus {g_['consensus']}"
-                       + (f" / ETR {g_['etr']}" if g_.get("etr") else "") + f" -- {g_.get('why (ours vs consensus)', '')}")
-                flags_[pid_] = (flags_[pid_] + " | " + txt) if pid_ in flags_ else txt
     base_p = os.path.join(DATA, f"projections_{year}_wk{w2}_nocalls.csv")
     if run_model:
         r = subprocess.run([sys.executable, os.path.join(HERE, "project.py"), "--year", str(year),
@@ -1179,11 +1160,10 @@ def build(year, week, run_model=True):
     # cells he fills in are shaded green and boxed to tell them apart
     INPUT, INHFILL = PatternFill("solid", fgColor="E2EFDA"), PatternFill("solid", fgColor="375623")
     BOX = Border(*(Side(style="thin", color="A9D08E"),) * 4)
-    INPUT_COLS = ("Your role", "Call", "Note")
+    INPUT_COLS = ("Your role", "Call")
     QB_COLS = ("Set carries", "Yds per carry / catch", "QB pass TDs", "QB passing %", "Set targets", "Set TDs", "QB comp %", "QB INTs")   # input cells, EDIT_KEYS[3:] order
     DROP_COLS = ("Your role", "Call") + QB_COLS
     BF, BB = Font(name="Arial", size=10), Font(name="Arial", size=10, bold=True)
-    UP, DOWN = Font(name="Arial", size=10, color="007A33"), Font(name="Arial", size=10, color="C00000")
     WRAP = Alignment(wrap_text=True, vertical="top")
     TOP = Alignment(vertical="top")
 
@@ -1191,7 +1171,11 @@ def build(year, week, run_model=True):
     calls_ws = wb.active
     calls_ws.title = CALLS_TAB
     write_key(wb.create_sheet(KEY_TAB), Font, PatternFill, Alignment)
-    state, calls, todo, problems = {}, [], [], []
+    state, calls, todo, problems, worth = {}, [], [], [], []
+    hist_ = collections.defaultdict(list)        # his games this season before this week, in order
+    for (pid_, w_), r_ in sorted(box.items(), key=lambda x: x[0][1]):
+        if w_ < week:
+            hist_[pid_].append(r_)
     order = sorted(games, key=lambda t: (games[t]["kickoff"] or datetime.datetime.max,
                                          min(t, games[t]["opp"]), games[t]["home"]))
     write_teams(wb.create_sheet(TEAMS_TAB, 2), year, week, order, games, now,
@@ -1276,38 +1260,38 @@ def build(year, week, run_model=True):
                 vals = {"Pos": g, "Model role": model_role.get(pid, "OUT" if out_ else "-"), "Player": name_of.get(pid, pid),
                         "Your role": role, "Call": call, "Set carries": rush_v, "Yds per carry / catch": ypc_v, "Set targets": tgt_v, "Set TDs": tds_v,
                         "QB pass TDs": ptd_v, "QB passing %": ppct_v, "QB comp %": _sheet_num(cpct), "QB INTs": _sheet_num(ints),
-                        "Note": note, "Flag": flags_.get(pid, ""), "Status": st,
+                        "Note": note, "Status": st,
                         "Practice": practice_of(pid),
                         "Injury": (s_.get("injury") or inj.get(pid, {}).get("report_primary_injury")
                                    or inj.get(pid, {}).get("practice_primary_injury") or ""),
-                        "Source": s_.get("source", ""),
                         "Model pts": bp, "With calls": qp,
                         "Change": (qp - bp) if (qp is not None and bp is not None
                                                 and abs(qp - bp) >= 0.05) else None,
-                        "Carries": _num(q.get("rush_att")) if q else None,
-                        "Targets": _num(q.get("targets")) if q else None,
-                        "Pass att": _num(q.get("pass_att")) if q else None,
                         "Consensus": _num((q or b or {}).get("consensus")) if (q or b) else cons_pts(name_of.get(pid, "")),
                         "ETR": etr.get(A.norm(name_of.get(pid, ""))),
                         "Ours / consensus": vs_cons(q or b, name_of.get(pid, ""), g),
-                        "Last 3 games": _last_games(log_rows, pid, week, box=box), "News": news.get(pid, ""),
+                        "Last 3 games": _last_games(log_rows, pid, week, box=box),
                         "player_id": pid}
-                if q and b:
-                    for k, col in (("rush_att", "Car chg"), ("targets", "Tgt chg")):
-                        d = (_num(q.get(k)) or 0.0) - (_num(b.get(k)) or 0.0)
-                        vals[col] = d if abs(d) >= 0.05 else None
-                for name, val in vals.items():
+                h_ = hist_.get(pid, [])
+                looks_ = [] if locked else ref_looks(q or {}, cons_line.get(A.norm(name_of.get(pid, ""))) or {}, h_)
+                worth.extend((REF_PTS[x[0]] * min(abs(x[3] - x[2]), abs(x[4] - x[2])), tm, vals["Player"], g) + x for x in looks_)
+                vals["Look at"] = "\n".join(f"{x[0]} {x[1].lower()}" for x in looks_)
+                vals["Season avg"], vals["Last 4 avg"] = hist_box(g, h_), hist_box(g, h_[-4:])
+                inj_ = str(vals["Injury"] or "")
+                show_ = dict(vals, Status=" -- ".join(x for x in (st, inj_ if inj_.lower() not in (st or "").lower() else "") if x))
+                show_["Note / news"] = " | ".join(x for x in (note, news.get(pid, "")) if x)
+                for name, val in show_.items():
+                    if name not in C:
+                        continue
                     c = ws.cell(row, C[name], val)
                     c.font = BF
-                    c.alignment = WRAP if name in ("Last 3 games", "News", "Practice", "Status", "Flag", "Ours / consensus") else TOP
+                    c.alignment = WRAP if name in ("Last 3 games", "Note / news", "Practice", "Status", "Look at", "Ours / consensus", "Season avg", "Last 4 avg") else TOP
                     if isinstance(val, float):
                         # 2026-12-18: Set TDs 0.75 showed as "0.8" (Joe typed .8, the cell held 0.75) -- the green
                         # input cells show what was typed, two decimals
                         c.number_format = "0.00" if name in QB_COLS else "0.0"
-                for name in ("Change", "Car chg", "Tgt chg"):
-                    val = vals.get(name)
-                    if isinstance(val, float) and abs(val) >= 0.05:
-                        ws.cell(row, C[name]).font = UP if val > 0 else DOWN
+                if looks_ and len({x[1] for x in looks_}) == 1:
+                    ws.cell(row, C["Look at"]).fill = PatternFill("solid", fgColor="BDD7EE" if looks_[0][1] == "LOW" else "F8CBAD")
                 if locked:
                     for i in range(1, len(COLS) + 1):
                         ws.cell(row, i).fill = LOCKFILL
@@ -1358,7 +1342,7 @@ def build(year, week, run_model=True):
                 row += 1
         last = row - 1
         if not locked and last > HEADER_ROW:
-            rng = f"{get_column_letter(C['Your role'])}{HEADER_ROW + 1}:{get_column_letter(C['Note'])}{last}"
+            rng = f"{get_column_letter(C['Your role'])}{HEADER_ROW + 1}:{get_column_letter(C['QB INTs'])}{last}"
             ws.conditional_formatting.add(rng, FormulaRule(formula=[f"LEN({get_column_letter(C['Your role'])}{HEADER_ROW + 1})>0"],
                                                            fill=EDIT))
             if has_todo:
@@ -1458,6 +1442,12 @@ def build(year, week, run_model=True):
                    ["Team", "Player", "Pos", "Why", "Model pts", "Detail"], need_)
     if problems:
         r0 = table(r0, "CHECK THESE -- calls the model could not use", ["Team", "Player", "Problem"], problems)
+    # WORTH A LOOK (2026-12-29): the biggest "Look at" marks on the team tabs
+    fw_ = lambda st_, v_: f"{v_:.2f}" if st_ == "TDs" else f"{v_:.1f}"
+    r0 = table(r0, "WORTH A LOOK -- consensus and his season average are both on the same side of our number (go part of the way, not all the way)",
+               ["Team", "Player", "Pos", "Our number", "Ours", "Consensus", "Season avg", "Last 4 avg"],
+               [(tm_, pl_, g_, f"{st_} look {m_}") + tuple(fw_(st_, v_) for v_ in vs_)
+                for _, tm_, pl_, g_, st_, m_, *vs_ in sorted(worth, key=lambda x: -x[0])[:15]])
     # BIG GAPS (Joe 2026-11-04: "it can look bad to be so much higher or lower on a
     # player than the rest that I can't really defend") -- gap_report.py's list, so
     # each one is kept on purpose or gets a call on its team tab
