@@ -406,6 +406,15 @@ def regression_tests(year=2026):
                 and pj_["wBUF"] == {"targets": 27.4, "rec": 19.1} and pj_["qSET"]["pass_att"] == 26.6,
                 "QB attempts move toward the team's targets, nothing else does, and a pass rate call is left alone", f"{pj_}"))
 
+    # completion % moves down toward this season's rate, catches with it; never up, never on few attempts (Richardson, 12-29)
+    pj_ = {f"{k}{t}": dict(v) for t in "ABC" for k, v in
+           {"q": {"pass_att": 30.0, "pass_cmp": 18.0, "pass_yds": 180.0}, "w": {"targets": 28.0, "rec": 18.0, "rec_yds": 180.0}}.items()}
+    P.season_cmp(pj_, {k: k[1:] for k in pj_}, {k: "QB" if k[0] == "q" else "WR" for k in pj_},
+                 {"qA": {0: [900, 450], 3: [100, 52], 5: [30, 30]}, "qB": {3: [100, 70]}, "qC": {3: [40, 20]}}, 5)
+    res.append((abs(pj_["qA"]["pass_cmp"] - 17.4) < 1e-9 and abs(pj_["wA"]["rec"] - 17.4) < 1e-9 and pj_["wA"]["rec_yds"] == 180.0
+                and pj_["qA"]["pass_yds"] == 180.0 and pj_["qB"]["pass_cmp"] == 18.0 and pj_["qC"]["pass_cmp"] == 18.0,
+                "completion % leans down to this season's rate, with the catches; not up, not under 90 attempts", f"{pj_}"))
+
     # an early forecast is scaled down, a game-day one is not (SF wk17, 20 mph / 5.4 mm on Tuesday for Sunday, 12-29)
     import weather as W
     f_ = lambda made, wind: W.early_scale({"source": f"forecast nbm {made} 09:00", "gameday": "2027-01-03", "wind": wind})

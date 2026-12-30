@@ -2393,3 +2393,13 @@ FIRST FOUR TOGETHER, run in the model: -.0016 (10-7) / -.0020 (12-5) / -.0031 (1
   WR -.002/-.002/-.004, TE even/even/-.002; carries miss better all three, 2026 tgt / rec / rec yds each closer 11 of 15 weeks.
   + noqbtd: +.0019/-.0098/-.0047 (2024 loses). Picked on two seasons, scored on the third (sums): 2024 +.0029, 2025 -.0017,
   2026 -.0023; the four were picked every time, noqbtd is what lost 2024. ADOPTED: the four (Joe: "sure").
+
+### 2026-12-29 (night) COMPLETION % AND THE QB'S OWN ACCURACY (Joe on Richardson: ours 60%, consensus 5 lower, "for his career he has been low")
+Completions = 25% QB's own rate + 75% receivers' catch rates. More weight on his own, on top of the four small ones (ALL 2024/25/26):
+  50%  -.0000/+.0007/+.0004   50% only when his own is lower +.0003/+.0009/+.0003   100% only when lower +.0009/+.0014/+.0007. FAIL.
+QBs with a career rate under 61% (250+ att) mostly complete what we project: Young 20 games ours 65.2 / real 64.6, Ward 16 63.2 / 62.7,
+Winston 12 63.5 / 63.6, Penix 9 64.5 / 65.9, McCarthy 8 61.9 / 59.6. Richardson is the exception: 5 games ours 60.9, real 53.8 -> a call, not a rule.
+THIS SEASON'S OWN COMPLETION % (Joe: "move it more toward this season's rate for them if they have enough pass attempts"), after the four, scored on
+the saved lines. Both ways, 90+ att, up to 50%: pts -.0005/+.0002/+.0004, catches miss -.0015/+.0008/-.0003 -- FAIL (a HIGHER season rate did not
+carry in 2025-26). DOWN ONLY, 90+ att, 25% of the way: pts +.0001/+.0001/+.0001 (6-9, 8-8, 7-7), catches -.0004/-.0007/-.0015 (8-7, 9-7, 9-5),
+cmp% miss -.01/.00/+.03. A tie on points, catches closer every season. 35% the same; 30+ att +.0001/+.0005/+.0005. ADOPTED (Joe: "yes push the comp % fix"), CMP_SEASON.

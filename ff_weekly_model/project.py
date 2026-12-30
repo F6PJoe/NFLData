@@ -406,6 +406,11 @@ STAT_PASS_W = None
 # (.967 targets per attempt, 2024-26 actual). ONLY attempts move -- completions, yards, TDs and points don't. A team
 # with a pass rate or plays call on the Teams tab is left alone. Attempts miss 7.833 -> 7.802 / 7.536 -> 7.499 /
 # 7.863 -> 7.852 (2024/25/26), completion % miss better every season too. 0 = off.
+# CMP_SEASON (ADOPTED 2026-12-29, Joe on Richardson: "move it more toward this season's rate for them if they have enough pass
+# attempts"): (min attempts this season, weight): a starter whose completion % THIS SEASON is below ours moves that much of the
+# way down to it; his receivers' catches move with his completions (yards, TDs, targets don't). Down only: a higher season rate
+# did not carry over in 2025-26. Points even all three seasons, catches closer all three. None = off.
+CMP_SEASON = (90.0, 0.25)
 ATT_FIT_W = 0.5
 ATT_FIT_TGT = 0.967
 # TDs BY GAME TOTAL (test, 2026-12-04, same study). Per team-game 2024-26, lowest -> highest total vs the week avg:
@@ -4064,6 +4069,33 @@ def fit_attempts(proj, team_of, pos_of):
         v_["pass_att"] *= 1 + ATT_FIT_W * (tg_ / ATT_FIT_TGT / at_ - 1)
 
 
+def season_cmp(proj, team_of, pos_of, qb_pass, week):
+    """CMP_SEASON: completions (and the receivers' catches) part of the way down to the starter's rate this season."""
+    if not CMP_SEASON:
+        return
+    qbs_ = collections.defaultdict(list)
+    for p_, v_ in proj.items():
+        if pos_of.get(p_) == "QB" and v_.get("pass_att") and v_.get("pass_cmp"):
+            qbs_[team_of.get(p_)].append(p_)
+    for tm_, ids_ in qbs_.items():
+        q_ = max(ids_, key=lambda p: proj[p]["pass_att"])
+        c_ = [x for w, x in (qb_pass.get(q_) or {}).items() if 0 < w < week]
+        att_, cmp_ = sum(x[0] for x in c_), sum(x[1] for x in c_)
+        v_ = proj[q_]
+        ours_ = v_["pass_cmp"] / v_["pass_att"]
+        if v_["pass_att"] < 15 or att_ < CMP_SEASON[0] or cmp_ / att_ >= ours_:
+            continue
+        new_ = v_["pass_att"] * (ours_ + CMP_SEASON[1] * (cmp_ / att_ - ours_))
+        tot_ = sum(proj[p]["pass_cmp"] for p in ids_)
+        f_ = (tot_ - v_["pass_cmp"] + new_) / tot_
+        v_["pass_cmp"] = new_
+        for p_, r_ in proj.items():
+            if team_of.get(p_) == tm_ and pos_of.get(p_) != "QB" and r_.get("rec", 0.0) > 0:
+                r_["rec"] *= f_
+                if p_ in _QB_YPC_CALL and pos_of.get(p_) in ("WR", "TE"):      # his yds/catch call still holds
+                    r_["rec_yds"] = r_["rec"] * _QB_YPC_CALL[p_]
+
+
 def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                  eff, lg, imp_to_td, tgt_per_att, active, avail=None,
                  qb_patt=None, qb_ratt=None, qb_eff=None,
@@ -7277,6 +7309,7 @@ def main():
                       f"{old_:.1f} -> {proj[pid_]['rush_yds']:.1f}")
         stat_volume(proj)        # STAT_RUN_W / STAT_PASS_W: volume only, points unchanged
         fit_attempts(proj, active, pos)     # QB attempts fit the team's targets; before his comp % call, so that is final
+        season_cmp(proj, active, pos, bt_qbp, args.week)
         # QB COMP % / QB INTs from the sheet (2026-12-25, Joe, on Mayfield: "I should prob be able to tweak those too").
         # Last, so his number is final. Completions = his attempts x the %; his receivers' catches scale with them (never
         # more than their targets). Yards, TDs, attempts and targets don't move. INTs change only the QB's own line.
@@ -7511,6 +7544,8 @@ def main():
             wk_ = {r["player_id"]: r for r in by_week[w] if r["player_id"] in proj}
             fit_attempts({k: proj[k] for k in wk_}, {k: r["team"] for k, r in wk_.items()},
                          {k: r["position"] for k, r in wk_.items()})
+            season_cmp({k: proj[k] for k in wk_}, {k: r["team"] for k, r in wk_.items()},
+                       {k: r["position"] for k, r in wk_.items()}, bt_qbp, w)
         for r in by_week[w]:
             pid = r["player_id"]
             if pid not in proj:
