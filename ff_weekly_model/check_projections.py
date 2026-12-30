@@ -32,7 +32,9 @@ Exit code 1 if anything fails.
 
 import argparse
 import collections
+import contextlib
 import csv
+import io
 import os
 import sys
 
@@ -414,6 +416,25 @@ def regression_tests(year=2026):
     res.append((abs(pj_["qA"]["pass_cmp"] - 17.4) < 1e-9 and abs(pj_["wA"]["rec"] - 17.4) < 1e-9 and pj_["wA"]["rec_yds"] == 180.0
                 and pj_["qA"]["pass_yds"] == 180.0 and pj_["qB"]["pass_cmp"] == 18.0 and pj_["qC"]["pass_cmp"] == 18.0,
                 "completion % leans down to this season's rate, with the catches; not up, not under 90 attempts", f"{pj_}"))
+
+    # a blank betting line keeps the last good one; a new line and a played game are left alone (12-29, 7:15 PM run)
+    import refresh_inputs as RI
+    with tempfile.TemporaryDirectory() as td_:
+        gp_, out_ = os.path.join(td_, "games.csv"), None
+        def put_(rows_):
+            with open(gp_, "w", newline="", encoding="utf-8") as fh:
+                w_ = csv.DictWriter(fh, fieldnames=["game_id", "season", "home_score", "spread_line", "total_line"])
+                w_.writeheader()
+                w_.writerows(dict(zip(w_.fieldnames, x)) for x in rows_)
+        put_([("A", "2099", "", "3.5", "50"), ("B", "2099", "", "-2", "41")])
+        RI.keep_lines(gp_, 2099)
+        put_([("A", "2099", "", "", ""), ("B", "2099", "", "-4", "40"), ("C", "2099", "", "", "")])
+        with contextlib.redirect_stdout(io.StringIO()):
+            fl_ = RI.keep_lines(gp_, 2099)
+        with open(gp_, newline="", encoding="utf-8") as fh:
+            out_ = {r["game_id"]: (r["spread_line"], r["total_line"]) for r in csv.DictReader(fh)}
+    res.append((fl_ == ["A"] and out_ == {"A": ("3.5", "50"), "B": ("-4", "40"), "C": ("", "")},
+                "a blank betting line keeps the last good one", f"{fl_} {out_}"))
 
     # an early forecast is scaled down, a game-day one is not (SF wk17, 20 mph / 5.4 mm on Tuesday for Sunday, 12-29)
     import weather as W

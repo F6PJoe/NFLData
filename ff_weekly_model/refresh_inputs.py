@@ -75,6 +75,49 @@ def max_week(path, season=None):
     return best
 
 
+LINE_COLS = ("away_moneyline", "home_moneyline", "spread_line", "away_spread_odds", "home_spread_odds", "total_line",
+             "under_odds", "over_odds")
+
+
+def keep_lines(path, season):
+    """LAST GOOD BETTING LINES (2026-12-29: nfldata's games.csv came back with every week 17 line blank for one run, so every
+    team was projected as average -- Burrow 24.8 -> 18.9). Lines of this season's games are saved to lines_<season>.csv next to
+    games.csv; a game not played yet whose line is blank gets its last good one. -> the games filled in."""
+    saved_p = os.path.join(os.path.dirname(path), f"lines_{season}.csv")
+    saved = {}
+    if os.path.exists(saved_p):
+        with open(saved_p, newline="", encoding="utf-8") as fh:
+            saved = {r["game_id"]: r for r in csv.DictReader(fh)}
+    with open(path, newline="", encoding="utf-8") as fh:
+        rd = csv.DictReader(fh)
+        cols, rows = rd.fieldnames, list(rd)
+    now, filled = f"{datetime.datetime.now():%Y-%m-%d %H:%M}", []
+    for r in rows:
+        if r["season"] != str(season) or r.get("home_score"):
+            continue
+        old = saved.get(r["game_id"])
+        if r.get("spread_line") and r.get("total_line"):
+            new = {c: r.get(c, "") for c in LINE_COLS}
+            saved[r["game_id"]] = {"game_id": r["game_id"], "saved": now, **new}
+        elif old:
+            r.update({c: old[c] for c in LINE_COLS if c in r})
+            filled.append((r["game_id"], old["saved"]))
+    if saved:
+        with open(saved_p, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=["game_id", "saved", *LINE_COLS])
+            w.writeheader()
+            w.writerows(saved[k] for k in sorted(saved))
+    if filled:
+        with open(path + ".tmp", "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=cols)
+            w.writeheader()
+            w.writerows(rows)
+        os.replace(path + ".tmp", path)
+        print(f"  WARN  betting lines      {len(filled)} game(s) had no line -- using the last good ones (saved "
+              f"{min(s for _, s in filled)}): {', '.join(g for g, _ in filled)}")
+    return [g for g, _ in filled]
+
+
 def swap_csv(label, url, dest, min_rows, season=None, week_col=True):
     """Download, check, replace. Refuses to move backwards in weeks."""
     try:
@@ -95,6 +138,11 @@ def swap_csv(label, url, dest, min_rows, season=None, week_col=True):
             os.remove(tmp)
             return False
     shutil.move(tmp, dest)
+    if os.path.basename(dest) == "games.csv" and season:
+        try:
+            keep_lines(dest, season)
+        except Exception as e:  # noqa: BLE001 -- the backup must never stop a run
+            print(f"  WARN  betting lines      backup not used ({type(e).__name__}: {e})")
     extra = f", through wk{max_week(dest, season)}" if week_col else ""
     print(f"  ok    {label:<18} {n:>7,} rows{extra}")
     return True
