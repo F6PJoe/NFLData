@@ -2380,3 +2380,16 @@ Change in weekly RMSE, average of the weeks, 2024/2025/2026 (wks 2-16); minus = 
   +.0023/-.0005/-.0104, team carries miss 2026 closer 10 of 15 weeks. ADOPTED (Joe: "we want to turn on whatever gave us this result right?").
 - Joe: 1% fewer catches "seems really arbitrary" -- dropped. League catch rate updated in season (1500 targets; + the player's
   past seasons moved with it): -.0001 all three seasons, comp % only 65.7 -> 65.7 in 2026. Not worth adding.
+
+### 2026-12-29 (night) ADDING UP THE SMALL ONES (Joe: "if we add up all of those and they wind up as a net gain for us, don't we want to use it?")
+Nine earlier near-misses re-run on top of the fill-in rule (SL_RB .5 + RETURN_SETTLED). ALL 2024/2025/2026 (weeks better-worse):
+  league catch rate in season (LG_CATCH_K 1500 + HIST)  -.0000 (9-8) / -.0001 (11-6) / -.0001 (11-4)
+  same lineup targets (SAME_LINEUP_XTGT .12/match/.5)    -.0004 (10-7) / -.0000 (8-9) / -.0012 (10-5)
+  QB rush share half his own (QB_OWN_PRIOR 3, W .5)      -.0010 (13-4) / -.0007 (9-8) / -.0004 (9-6)
+  exception list lower bar (EXLIST_ADD 5/.75/.5)         -.0001 (5-5) / -.0009 (9-3) / -.0014 (8-1)
+  CAR_TD_EXP 1.2 +.0004/+.0022/+.0006   half-life 9/8 -.0003/-.0001/+.0023   noqbtd +.0041/-.0076/-.0016
+  epa full +.0097/-.0001/+.0007   wrpull +.0011/+.0023/+.0007   ALL NINE summed +.0139/-.0043/-.0006
+FIRST FOUR TOGETHER, run in the model: -.0016 (10-7) / -.0020 (12-5) / -.0031 (11-4); QB -.002/-.001/-.002, RB -.002/-.005/-.003,
+  WR -.002/-.002/-.004, TE even/even/-.002; carries miss better all three, 2026 tgt / rec / rec yds each closer 11 of 15 weeks.
+  + noqbtd: +.0019/-.0098/-.0047 (2024 loses). Picked on two seasons, scored on the third (sums): 2024 +.0029, 2025 -.0017,
+  2026 -.0023; the four were picked every time, noqbtd is what lost 2024. ADOPTED: the four (Joe: "sure").

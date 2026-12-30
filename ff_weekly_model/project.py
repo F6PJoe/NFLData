@@ -350,11 +350,11 @@ LG_TD_K = None
 # for IND / CLE). QB_OWN_PRIOR = min past starts: the anchor becomes this week's starter's own share of team runs in his
 # starts (last 4 seasons, x QB_RUSH_TD_DECAY per season back). QB_TRIM_OWN_EXEMPT = carries a start: a QB whose own
 # past starts average that many keeps all his carries (QB_CARRY_TRIM skips him). None = off.
-QB_OWN_PRIOR = None
+QB_OWN_PRIOR = 3.0   # 2026-12-29: one of the FOUR SMALL ONES, see LG_CATCH_K (was None)
 QB_TRIM_OWN_EXEMPT = None
 # (2026-12-09, Joe: "if the QB carries being more accurate fails on points, we need to figure out what makes it worse")
 # QB_OWN_PRIOR_W: weight on his own share (rest on the team's); QB_OWN_PRIOR_DOWN: only when his own share is LOWER.
-QB_OWN_PRIOR_W = 1.0
+QB_OWN_PRIOR_W = 0.5   # 2026-12-29: one of the FOUR SMALL ONES, see LG_CATCH_K (was 1.0)
 QB_OWN_PRIOR_DOWN = None
 # QB GOAL-LINE ROLE THIS SEASON (ADOPTED 2026-12-09, Joe on Ward / Winston): a QB without two proven seasons whose
 # rushing TDs THIS season come at QB_RTD_CUR[1] x the league QB rate or better on QB_RTD_CUR[0]+ carries gets that rate,
@@ -788,7 +788,7 @@ ROLE_PROMO_WHO = "active"   # who can stay ahead of him: "active" = active this 
 # ADOPTED .33 WR/RB 2026-11-18 under Joe's 2026 rule (Joe: "the exception list would only be for 2026"): it can only
 # fire from week 8, so there is no early-2026 half to check -- judged live wks 11-13; re-test in the offseason.
 EXLIST = 0.5   # 2026-11-18 Joe: "I would be fine with the half if it helps 2026" (5 games: vs .33 +.0015/+.0004/-.0016)
-EXLIST_ADD = (5, 0.75, 1.0)   # 5 games, 2026-11-18 (Joe: "is 6+ games too many?"): vs 6, +.0005/-.0011/-.0009
+EXLIST_ADD = (5.0, 0.75, 0.5)   # 2026-12-29: one of the FOUR SMALL ONES, see LG_CATCH_K (was (5, 0.75, 1.0))
 EXLIST_N = 6
 EXLIST_REM = 1
 EXLIST_MIN_PTS = 3.0
@@ -936,6 +936,12 @@ KNEELS_OUT = None
 # weeks without a bigger RB teammate who plays this week x (1 - SL_RB x that teammate's role) -- what WR/TE targets already get,
 # at half strength. With RETURN_SETTLED below: ALL +.0003/+.0001/-.0024, RB +.0023/-.0005/-.0104. None = off.
 SL_RB = 0.5
+# FOUR SMALL ONES (ADOPTED TOGETHER 2026-12-29, Joe: "if we add up all of those and they wind up as a net gain for us, don't we
+# want to use it?"): LG_CATCH_K here, SAME_LINEUP_XTGT, QB_OWN_PRIOR / _W, EXLIST_ADD. Together ALL -.0016/-.0020/-.0031.
+# LG_CATCH_K: each position's league catch rate = last season's + this season's so far (K targets); LG_CATCH_HIST 1: a
+# player's past seasons are moved by the same ratio. None = off.
+LG_CATCH_K = 1500.0
+LG_CATCH_HIST = 1.0
 SAME_LINEUP_MIN = 0.20   # a teammate "has a role" at this share or more
 # SAME LINEUP FOR TARGETS, ACROSS POSITIONS (2026-11-19, Joe: "it should be utilizing numbers from when the lineups
 # match or at least the closest we can get" -- SF wk11: Evans back after wks 7-10, Kittle's 26-32% without him,
@@ -945,7 +951,7 @@ SAME_LINEUP_MIN = 0.20   # a teammate "has a role" at this share or more
 # one. Same-position bigger teammates already covered by SAME_LINEUP_POS are skipped. Carries untouched.
 # (min, "match", w): instead of shrinking his share in those weeks, they COUNT as w of a game (target share
 # only) -- his projection leans on the games where the lineup matched; fewer of them -> more prior. None = off.
-SAME_LINEUP_XTGT = None
+SAME_LINEUP_XTGT = (0.12, "match", 0.5)   # 2026-12-29: one of the FOUR SMALL ONES, see LG_CATCH_K (was None)
 SAME_LINEUP_XTGT_POS = ("WR", "TE", "RB")   # whose target shares it adjusts (teammates counted: always WR/TE/RB)
 # Named test versions, run alongside the current model each week and scored
 # against it (--version NAME writes projections_<yr>_wk<NN>_<NAME>.csv).
@@ -3333,7 +3339,7 @@ def blended_rates(hist, week, mean, k_tgt, k_car, prior_w=None):
                   else EFF_PRIOR_WEIGHT) if wk == 0 else 1.0
             for key, v in c.items():
                 w_ = wr if key in ("car", "rush_yds") else w
-                a[key] += v * w_
+                a[key] += v * w_ * (mean.get("catch_r", 1.0) if wk == 0 and key == "rec" else 1.0)
                 n[key] += v
     tgt, car = a["tgt"], a["car"]
     ntgt, ncar = n["tgt"], n["car"]
@@ -4083,6 +4089,18 @@ def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
                     eff[p_]["tdpt"] = blend(a_[1] / a_[0], a_[0], eff[p_]["tdpt"], LG_TD_K)
                 if a_[2]:
                     eff[p_]["tdpc"] = blend(a_[3] / a_[2], a_[2], eff[p_]["tdpc"], LG_TD_K)
+    if LG_CATCH_K and week > 1:
+        ag_ = collections.defaultdict(lambda: [0.0, 0.0])
+        for q_, wks_ in player_eff.items():
+            for w_, c_ in wks_.items():
+                if 0 < w_ < week and pos.get(q_) in eff:
+                    ag_[pos[q_]][0] += c_.get("tgt", 0.0); ag_[pos[q_]][1] += c_.get("rec", 0.0)
+        eff = {p_: dict(v_) for p_, v_ in eff.items()}
+        for p_, (t_, r_) in ag_.items():
+            if t_ and eff[p_].get("catch"):
+                new_ = blend(r_ / t_, t_, eff[p_]["catch"], LG_CATCH_K)
+                eff[p_]["catch_r"] = new_ / eff[p_]["catch"] if LG_CATCH_HIST else 1.0
+                eff[p_]["catch"] = new_
     if half_life is None:            # read at call time, so --set HALF_LIFE works
         half_life = HALF_LIFE
         if HALF_LIFE_LATE and week >= HALF_LIFE_LATE[0]:
