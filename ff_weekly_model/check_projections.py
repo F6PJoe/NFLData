@@ -361,13 +361,14 @@ def regression_tests(year=2026):
     with tempfile.TemporaryDirectory() as td_:
         with open(os.path.join(td_, "review_2099_wk01.csv"), "w", newline="", encoding="utf-8") as fh:
             fh.write("player_id,player,pos,team,decision,role,rush,ypc,note\n"
-                     "A,Qa,QB,WAS,START,,7,6.5,\nB,Qb,QB,BAL,rush 5 ypc 6,,,,\nC,Qc,QB,NYJ,ypc 8,,4,,\n")
+                     "A,Qa,QB,WAS,START,,7,6.5,\nB,Qb,QB,BAL,rush 5 ypc 6,,,,\nC,Qc,QB,NYJ,ypc 8,,4,,\nD,Rd,RB,NYJ,,,0,0,\n")
         old_data, RR.DATA = RR.DATA, td_
         try:
             ru_, yp_ = RR.load_rush(2099, 1), RR.load_rush(2099, 1, RR.parse_ypc)
         finally:
             RR.DATA = old_data
-    res.append((ru_ == {"A": 7.0, "B": 5.0, "C": 4.0} and yp_ == {"A": 6.5, "B": 6.0, "C": 8.0}
+    res.append((ru_ == {"A": 7.0, "B": 5.0, "C": 4.0, "D": 0.0} and RR.rush_number("0", True) == 0.0 and RR.rush_number(0, True) == 0.0
+                and RR.rush_number("", True) is None and RR.rush_number("0") is None and yp_ == {"A": 6.5, "B": 6.0, "C": 8.0}
                 and RB._edit_tuple(["", "OUT", "n"]) == ("", "OUT", "n") + ("",) * (len(RB.EDIT_KEYS) - 3)
                 and RB._sheet_num("7") == 7 and RB._sheet_num("6.5") == 6.5 and RB._sheet_num("") is None,
                 "QB carries / QB yds/carry columns read alongside START (old text calls still work)",

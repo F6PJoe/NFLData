@@ -240,11 +240,12 @@ def load_only(year, week):
     return out
 
 
-def rush_number(raw):
+def rush_number(raw, zero=False):
     """A number typed in the sheet's rush / ypc column ("7", "6.5", "rush 7")
-    -> float, or None if blank / not a positive number."""
-    m = re.search(r"\d+(?:\.\d+)?", str(raw or ""))
-    return float(m.group(0)) if m and float(m.group(0)) > 0 else None
+    -> float, or None if blank / not a positive number. zero=True (Set carries / Set targets, 2026-12-29, Joe:
+    "why can't I put 0 in"): 0 is a call too."""
+    m = re.search(r"\d*\.\d+|\d+", "" if raw is None else str(raw))
+    return float(m.group(0)) if m and (zero or float(m.group(0)) > 0) else None
 
 
 def load_rush(year, week, parse=None):
@@ -262,7 +263,7 @@ def load_rush(year, week, parse=None):
     with open(path, newline="", encoding="utf-8-sig") as fh:
         rows = list(csv.DictReader(fh))
     for r in rows:
-        n = rush_number(r.get(col))
+        n = rush_number(r.get(col), zero=col == "rush")
         if n is None:
             n = parse(r.get("decision"))
         if n is None:
@@ -284,7 +285,7 @@ def load_tgt(year, week, col="tgt"):
         return out
     with open(path, newline="", encoding="utf-8-sig") as fh:
         for r in csv.DictReader(fh):
-            n = rush_number(r.get(col))
+            n = rush_number(r.get(col), zero=True)
             if col == "tds":                  # ".3" must read as 0.3, not 3
                 try:
                     n = float(str(r.get(col) or "").strip())

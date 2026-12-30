@@ -65,10 +65,10 @@ GROUP_NAME = {"QB": "QUARTERBACKS", "RB": "RUNNING BACKS", "WR": "WIDE RECEIVERS
 ROLE_SLOTS = {"QB": 3, "RB": 5, "WR": 6, "TE": 3}
 CALLS = ("OUT,PLAY,FULL,SPLIT,EVEN,START,LIMITED,25,50,60,70,75,80,85,90,110,125,150,200,"
          "85 only,70 only,chance 50,chance 25")
-RUSHES = "3,4,5,6,7,8,9,10,12,14,16,18,20"   # Set carries dropdown (any number can be typed)
+RUSHES = "0,1,2,3,4,5,6,7,8,9,10,12,14,16,18,20"   # Set carries dropdown (any number can be typed)
 YPCS = "4,4.5,5,5.5,6,6.5,7,7.5,8,10,11,12,13,14,15"   # Yds per carry / catch dropdown
-TGTS = "1,2,3,4,5,6,7,8,9,10,11,12"    # Set targets dropdown (2026-12-14)
-TDSV = "0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.75,0.8,0.9,1"   # Set TDs dropdown (2026-12-14)
+TGTS = "0,1,2,3,4,5,6,7,8,9,10,11,12"    # Set targets dropdown (2026-12-14)
+TDSV = "0,0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.75,0.8,0.9,1"   # Set TDs dropdown (2026-12-14)
 PTDS = "0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5"   # QB pass TDs dropdown (2026-11-25)
 PPCTS = "80,85,90,95,105,110,115,120,125"       # QB passing % dropdown (2026-12-02)
 CPCTS = "56,58,60,62,64,66,68,70,72"         # QB comp % dropdown (2026-12-25)
@@ -1332,7 +1332,7 @@ def build(year, week, run_model=True):
                             if x and name not in POS_COLS.get(g, ()):
                                 problems.append((tm, vals["Player"], f"{name} {x} on a {g} -- not used for "
                                                                      f"{g}s, ignored"))
-                            elif x and read_review.rush_number(x) is None:
+                            elif x and read_review.rush_number(x, zero=name in ("Set carries", "Set targets", "Set TDs")) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' is not a number -- ignored"))
                         for name, x, k_ in (("QB comp %", cpct, "cpct"), ("QB INTs", ints, "ints")):
                             if x and g != "QB":

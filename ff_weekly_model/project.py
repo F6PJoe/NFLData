@@ -7256,6 +7256,9 @@ def main():
                     proj[q][k] = proj[q].get(k, 0.0) * g_[k]
             print(f"  TARGETS (sheet): {name.get(pid_, pid_)} {t_:.1f} -> {n_:g}; teammates' targets "
                   f"x{g_['targets']:.2f}")
+        for pid_ in set(_QB_RUSH) | set(_TGT_CALL):      # set to 0 touches: nothing left to fumble (2026-12-29)
+            if pid_ in proj and pos.get(pid_) != "QB" and proj[pid_].get("rush_att", 0.0) + proj[pid_].get("targets", 0.0) <= 0:
+                proj[pid_]["fum"] = 0.0
         # TDs from the sheet (2026-12-14, Joe: "give me the TD cell"; Woody Marks wk14 0.53 rushing TDs on 2 all
         # season): the "Set TDs" cell on an RB / WR / TE row sets his rushing + receiving TDs, split as the model split
         # them (all rushing for a back with none projected, all receiving for a WR / TE). Teammates absorb the change
