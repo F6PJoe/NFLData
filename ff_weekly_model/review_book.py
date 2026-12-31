@@ -79,7 +79,8 @@ COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set 
         "Last 4 avg", "Last 3 games", "Note / news", "player_id"]
 # 2026-12-29 (Joe): Note + News are one read-only column, Injury is part of Status; Flag, Source, Change, Carries, Car chg,
 # Targets, Tgt chg and Pass att are gone ("I never use these columns")
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 42, 38, 32, 90, 80, 12]
+# D-N widths + SHORT_HEADERS: as Joe set them on the WAS tab, 2026-12-31 (pixels = 7 x width - 1)
+WIDTH = [5, 7, 22, 9, 64 / 7, 59 / 7, 64 / 7, 59 / 7, 75 / 7, 69 / 7, 74 / 7, 10, 68 / 7, 62 / 7, 24, 22, 8, 8, 9, 6, 13, 42, 38, 32, 90, 80, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -104,6 +105,10 @@ EDIT_COLS = {"role": "Your role", "call": "Call", "note": "Note", "rush": "Set c
 # a workbook built before a rename (2026-12-14, Joe: carries / targets / efficiency each their own cell, so the
 # "QB carries" / "QB yds/carry" cells -- used on every position by then -- lost the "QB")
 OLD_HEADERS = {"QB rushes": "Set carries", "QB ypc": "Yds per carry / catch", "QB carries": "Set carries", "QB yds/carry": "Yds per carry / catch"}
+# what the team tabs SHOW for a column (2026-12-31, Joe's own wording on WAS); everything else keeps the full name
+SHORT_HEADERS = {"Set carries": "Set car", "Set targets": "Set tgts", "Yds per carry / catch": "Yds per car/rec",
+                 "QB passing %": "QB pass%", "QB comp %": "QB comp%", "QB yds/comp": "QB y/c"}
+OLD_HEADERS.update({v: k for k, v in SHORT_HEADERS.items()})        # the reader takes either
 SHEET_COLS = {"role": "role", "call": "decision", "note": "note", "rush": "rush", "ypc": "ypc", "ptd": "ptd", "ppct": "ppct",
               "tgt": "tgt", "tds": "tds", "cpct": "cpct", "ints": "ints", "ycmp": "ycmp"}
 # which of those cells each position uses (green on his row)
@@ -982,7 +987,8 @@ def write_key(ws, Font, PatternFill, Alignment):
             r += 1
         return r + 1
 
-    r = table(r, "THE GREEN CELLS", ["Column", "What to type", "What it does", "Example"], KEY_FILL_IN, True)
+    r = table(r, "THE GREEN CELLS", ["Column", "What to type", "What it does", "Example"],
+              [((f"{SHORT_HEADERS[x[0]]}  ({x[0]})" if x[0] in SHORT_HEADERS else x[0]),) + tuple(x[1:]) for x in KEY_FILL_IN], True)
     r = table(r, "CALLS  (the Call column)", ["Type this", "What it does"], KEY_CALLS, True)
     r = table(r, "THE OTHER COLUMNS  (information only)", ["Column", "What it shows"], KEY_INFO)
     ws.cell(r, 1, "TAB COLOURS").font = sec
@@ -1222,7 +1228,7 @@ def build(year, week, run_model=True):
                       "Save, close, then run 'Rerun projections.bat'."
                       ).font = Font(name="Arial", size=9, italic=True)
         for i, name in enumerate(COLS, start=1):
-            c = ws.cell(HEADER_ROW, i, name + (" ▼" if name in DROP_COLS and not locked else ""))
+            c = ws.cell(HEADER_ROW, i, SHORT_HEADERS.get(name, name) + (" ▼" if name in DROP_COLS and not locked else ""))
             c.font, c.fill = HF, INHFILL if name in INPUT_COLS + QB_COLS and not locked else HFILL
             c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
             if name in HEADER_TIPS and not locked:      # shows when the mouse is over the header
