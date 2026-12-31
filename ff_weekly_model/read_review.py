@@ -343,6 +343,8 @@ def qb_cell(raw, col):
     if col == "cpct":
         n = n / 100.0 if n > 1 else n
         return n if 0.30 <= n <= 0.90 else None
+    if col == "ycmp":                         # "QB yds/comp" (2026-12-31): his passing yards a completion
+        return n if 5 <= n <= 20 else None
     return n if 0 <= n <= 5 else None
 
 

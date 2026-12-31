@@ -1257,6 +1257,7 @@ _QB_YPC_CALL = {}  # pid -> yards per carry, a QB's "ypc 6.5" call on the review
 _QB_RUSH = {}      # pid -> rushing attempts, a QB's "rush 6.5" call on the review sheet
 _TGT_CALL = {}     # pid -> targets, an RB / WR / TE's "Set targets" cell on the review sheet (2026-12-14)
 _TD_CALL = {}      # pid -> total TDs (rush + rec), an RB / WR / TE's "Set TDs" cell (2026-12-14)
+_QB_YCMP = {}      # pid -> passing yards a completion, his "QB yds/comp" cell (2026-12-31)
 _QB_CPCT, _QB_INTS = {}, {}   # pid -> completion rate / interceptions, his "QB comp %" / "QB INTs" cells (2026-12-25)
 _QB_PPCT = {}      # pid -> passing yards + TDs multiplier, a QB's "QB passing %" cell (2026-12-02)
 _QB_PTD = {}       # pid -> passing TDs, a QB's "QB pass TDs" cell on the review sheet (2026-11-25)
@@ -4093,8 +4094,49 @@ def season_cmp(proj, team_of, pos_of, qb_pass, week):
         for p_, r_ in proj.items():
             if team_of.get(p_) == tm_ and pos_of.get(p_) != "QB" and r_.get("rec", 0.0) > 0:
                 r_["rec"] *= f_
-                if p_ in _QB_YPC_CALL and pos_of.get(p_) in ("WR", "TE"):      # his yds/catch call still holds
-                    r_["rec_yds"] = r_["rec"] * _QB_YPC_CALL[p_]
+
+
+def yards_calls(proj, team_of, pos_of, name):
+    """Joe's passing-yards cells, last so his numbers are final (2026-12-31, on Rattler). QB yds/comp: his yards =
+    his completions x it, and his receivers' yards move with them by share. WR / TE yds per catch: his yards = his
+    catches x it, and the other pass catchers give up or take the difference, so the QB's yards stay the same (Joe:
+    "so it redistributes yards across the other pass catchers"). When they can't (nobody left, or they would move by
+    more than half), the QB takes the rest, so the team always adds up."""
+    teams_ = {team_of.get(p) for p in list(_QB_YCMP) + list(_QB_YPC_CALL) if p in proj}
+    for tm_ in sorted(t for t in teams_ if t):
+        ids_ = [p for p in proj if team_of.get(p) == tm_]
+        qbs_ = [p for p in ids_ if pos_of.get(p) == "QB" and proj[p].get("pass_yds", 0.0) > 0]
+        rec_ = [p for p in ids_ if pos_of.get(p) != "QB" and proj[p].get("rec_yds", 0.0) > 0]
+        tot_ = sum(proj[p]["rec_yds"] for p in rec_)
+        move_ = 0.0
+        for p in qbs_:
+            if p in _QB_YCMP and proj[p].get("pass_cmp", 0.0) > 0:
+                old_ = proj[p]["pass_yds"]
+                proj[p]["pass_yds"] = proj[p]["pass_cmp"] * _QB_YCMP[p]
+                move_ += proj[p]["pass_yds"] - old_
+                print(f"  YDS/COMP (sheet): {name.get(p, p)} -- {_QB_YCMP[p]:g} a completion: passing yds "
+                      f"{old_:.1f} -> {proj[p]['pass_yds']:.1f}, receivers follow")
+        set_ = [p for p in rec_ if p in _QB_YPC_CALL and pos_of.get(p) in ("WR", "TE") and proj[p].get("rec", 0.0) > 0]
+        if tot_ <= 0 or not (set_ or move_):
+            continue
+        want_ = max(tot_ + move_, 0.0)              # what the team's pass catchers add up to
+        for p in set_:
+            old_ = proj[p]["rec_yds"]
+            proj[p]["rec_yds"] = proj[p]["rec"] * _QB_YPC_CALL[p]
+            print(f"  YDS/CATCH: {name.get(p, p)} -- {_QB_YPC_CALL[p]:g} yds/catch (sheet): receiving yds "
+                  f"{old_:.1f} -> {proj[p]['rec_yds']:.1f}")
+        fixed_ = sum(proj[p]["rec_yds"] for p in set_)
+        rest_ = [p for p in rec_ if p not in set_]
+        r0_ = sum(proj[p]["rec_yds"] for p in rest_)
+        f_ = min(max((want_ - fixed_) / r0_, 0.5), 1.5) if r0_ else 1.0
+        for p in rest_:
+            proj[p]["rec_yds"] *= f_
+        left_ = fixed_ + r0_ * f_ - want_
+        q0_ = sum(proj[p]["pass_yds"] for p in qbs_)
+        if abs(left_) > 0.05 and q0_ > 0:
+            for p in qbs_:
+                proj[p]["pass_yds"] *= max(q0_ + left_, 0.0) / q0_
+            print(f"    {tm_}: the other pass catchers can't cover it -- {left_:+.1f} yds to the QB")
 
 
 def project_week(week, *, teams_cur, games, tgt_cur, car_cur, pos, priors,
@@ -6762,7 +6804,7 @@ def main():
         globals()["_QB_PPCT"] = {} if args.ignore_sheet else read_review.load_ppct(args.year, args.week)
         for pid, f_ in _QB_PPCT.items():
             print(f"  PASSING %: {pid} -- x{f_:.2f} (sheet)")
-        for g_, c_ in (("_QB_CPCT", "cpct"), ("_QB_INTS", "ints")):
+        for g_, c_ in (("_QB_CPCT", "cpct"), ("_QB_INTS", "ints"), ("_QB_YCMP", "ycmp")):
             globals()[g_] = {} if args.ignore_sheet else read_review.load_qb_cell(args.year, args.week, c_)
         globals()["_QB_PTD"] = {} if args.ignore_sheet else read_review.load_ptd(args.year, args.week)
         for pid, t_ in _QB_PTD.items():
@@ -7296,15 +7338,9 @@ def main():
                     proj[q][k_] *= g_
             v_["rush_td"], v_["rec_td"] = r1_, c1_
             print(f"  TDs (sheet): {name.get(pid_, pid_)} {r0_ + c0_:.2f} -> {n_:g} (rush {r1_:.2f}, rec {c1_:.2f})")
-        # WR / TE (2026-12-10, Joe: "does the yards per work for WR too? I want it to be yards per reception"):
-        # the same cell is YARDS PER CATCH -- receiving yards = projected catches x that number. Catches, targets
-        # and TDs untouched.
+        # WR / TE: the same cell is YARDS PER CATCH (2026-12-10) -- see yards_calls, below
         for pid_, y_ in _QB_YPC_CALL.items():
-            if pid_ in proj and pos.get(pid_) in ("WR", "TE") and proj[pid_].get("rec", 0.0) > 0:
-                old_ = proj[pid_].get("rec_yds", 0.0)
-                proj[pid_]["rec_yds"] = proj[pid_]["rec"] * y_
-                print(f"  YDS/CATCH: {name.get(pid_, pid_)} -- {y_:g} yds/catch (sheet): receiving yds "
-                      f"{old_:.1f} -> {proj[pid_]['rec_yds']:.1f}")
+            if pos.get(pid_) in ("WR", "TE"):
                 continue
             if pid_ in proj and proj[pid_].get("rush_att", 0.0) > 0:      # QBs too: the matchup step had moved it
                 old_ = proj[pid_].get("rush_yds", 0.0)
@@ -7328,10 +7364,9 @@ def main():
             for q in proj:
                 if active.get(q) == active.get(pid_) and pos.get(q) != "QB" and proj[q].get("rec", 0.0) > 0:
                     proj[q]["rec"] = min(proj[q]["rec"] * f_, max(proj[q].get("targets", 0.0), proj[q]["rec"]))
-                    if q in _QB_YPC_CALL and pos.get(q) in ("WR", "TE"):      # his yds/catch call still holds
-                        proj[q]["rec_yds"] = proj[q]["rec"] * _QB_YPC_CALL[q]
             print(f"  COMP % (sheet): {name.get(pid_, pid_)} {c0_:.1f} -> {c1_:.1f} completions ({100 * r_:g}%); "
                   f"his receivers' catches x{f_:.3f}")
+        yards_calls(proj, active, pos, name)
         for pid_, n_ in _QB_INTS.items():
             if pid_ in proj and pos.get(pid_) == "QB":
                 print(f"  INTs (sheet): {name.get(pid_, pid_)} {proj[pid_].get('pass_int', 0.0):.2f} -> {n_:g}")

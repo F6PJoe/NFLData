@@ -72,13 +72,14 @@ TDSV = "0,0.1,0.2,0.25,0.3,0.4,0.5,0.6,0.7,0.75,0.8,0.9,1"   # Set TDs dropdown 
 PTDS = "0.5,0.75,1,1.25,1.5,1.75,2,2.25,2.5"   # QB pass TDs dropdown (2026-11-25)
 PPCTS = "80,85,90,95,105,110,115,120,125"       # QB passing % dropdown (2026-12-02)
 CPCTS = "56,58,60,62,64,66,68,70,72"         # QB comp % dropdown (2026-12-25)
+YCMPS = "9,9.5,10,10.5,11,11.5,12,12.5,13"   # QB yds/comp dropdown (2026-12-31)
 INTSV = "0.3,0.4,0.5,0.6,0.7,0.8,0.9,1,1.25,1.5"   # QB INTs dropdown (2026-12-25)
-COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set targets", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB INTs",
+COLS = ["Pos", "Model role", "Player", "Your role", "Call", "Set carries", "Set targets", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB yds/comp", "QB INTs",
         "Status", "Practice", "Model pts", "With calls", "Consensus", "ETR", "Look at", "Ours / consensus", "Season avg",
         "Last 4 avg", "Last 3 games", "Note / news", "player_id"]
 # 2026-12-29 (Joe): Note + News are one read-only column, Injury is part of Status; Flag, Source, Change, Carries, Car chg,
 # Targets, Tgt chg and Pass att are gone ("I never use these columns")
-WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 42, 38, 32, 90, 80, 12]
+WIDTH = [5, 7, 22, 9, 10, 9, 9, 8, 10, 9, 9, 9, 9, 8, 24, 22, 8, 8, 9, 6, 13, 42, 38, 32, 90, 80, 12]
 C = {name: i + 1 for i, name in enumerate(COLS)}      # column numbers
 HEADER_ROW = 4
 CALLS_TAB = "Calls"
@@ -96,17 +97,17 @@ TEAM_INPUTS = [("Pass rate", "pass_rate"), ("Plays", "plays"), ("QB run share", 
 # then run on his numbers. Wind = sustained mph at kickoff; rain = mm over the game's first 3 hours.
 # what Joe edits, in the order kept in the sync state (older state files hold
 # only the first three -- padded with blanks)
-EDIT_KEYS = ("role", "call", "note", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints")
+EDIT_KEYS = ("role", "call", "note", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints", "ycmp")
 EDIT_COLS = {"role": "Your role", "call": "Call", "note": "Note", "rush": "Set carries",
              "ypc": "Yds per carry / catch", "ptd": "QB pass TDs", "ppct": "QB passing %", "tgt": "Set targets",
-             "tds": "Set TDs", "cpct": "QB comp %", "ints": "QB INTs"}
+             "tds": "Set TDs", "cpct": "QB comp %", "ints": "QB INTs", "ycmp": "QB yds/comp"}
 # a workbook built before a rename (2026-12-14, Joe: carries / targets / efficiency each their own cell, so the
 # "QB carries" / "QB yds/carry" cells -- used on every position by then -- lost the "QB")
 OLD_HEADERS = {"QB rushes": "Set carries", "QB ypc": "Yds per carry / catch", "QB carries": "Set carries", "QB yds/carry": "Yds per carry / catch"}
 SHEET_COLS = {"role": "role", "call": "decision", "note": "note", "rush": "rush", "ypc": "ypc", "ptd": "ptd", "ppct": "ppct",
-              "tgt": "tgt", "tds": "tds", "cpct": "cpct", "ints": "ints"}
+              "tgt": "tgt", "tds": "tds", "cpct": "cpct", "ints": "ints", "ycmp": "ycmp"}
 # which of those cells each position uses (green on his row)
-POS_COLS = {"QB": ("Set carries", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB INTs"), "RB": ("Set carries", "Set targets", "Set TDs", "Yds per carry / catch"),
+POS_COLS = {"QB": ("Set carries", "Set TDs", "Yds per carry / catch", "QB pass TDs", "QB passing %", "QB comp %", "QB yds/comp", "QB INTs"), "RB": ("Set carries", "Set targets", "Set TDs", "Yds per carry / catch"),
             "WR": ("Set targets", "Set TDs", "Yds per carry / catch"), "TE": ("Set targets", "Set TDs", "Yds per carry / catch")}
 
 
@@ -210,7 +211,7 @@ def read_edits(year, week):
 
 def _describe(e):
     """'START / rush 7 / ypc 6.5' -- one player's edits, for the sync message."""
-    parts = [e["role"], e["call"]] + [f"{k} {e[k]}" for k in ("rush", "tgt", "tds", "ypc", "ptd", "ppct", "cpct", "ints") if e.get(k)]
+    parts = [e["role"], e["call"]] + [f"{k} {e[k]}" for k in ("rush", "tgt", "tds", "ypc", "ptd", "ppct", "cpct", "ycmp", "ints") if e.get(k)]
     return "/".join(x for x in parts if x) or "cleared"
 
 
@@ -591,13 +592,13 @@ def _sync(year, week):
         return 0
     path = sheet_path(year, week)
     rows, fields = [], ["player_id", "player", "pos", "team", "injury", "practice", "source",
-                        "proj", "decision", "role", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints", "note"]
+                        "proj", "decision", "role", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints", "ycmp", "note"]
     if os.path.exists(path):
         with open(path, newline="", encoding="utf-8-sig") as fh:
             rd = csv.DictReader(fh)
             fields = list(rd.fieldnames or fields)
             rows = list(rd)
-    for col in ("decision", "note", "role", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints"):
+    for col in ("decision", "note", "role", "rush", "ypc", "ptd", "ppct", "tgt", "tds", "cpct", "ints", "ycmp"):
         if col not in fields:
             fields.insert(fields.index("note") if col != "note" and "note" in fields else len(fields), col)
     by_pid = {r.get("player_id"): r for r in rows if r.get("player_id")}
@@ -841,14 +842,16 @@ HEADER_TIPS = {   # hover notes on the fill-in headers
                "RB / WR / TE: his TOTAL TDs (rushing + receiving) -- e.g. 0.3. His rushing and receiving TDs move "
                "together; teammates absorb the difference so the team's TDs (and his QB's passing TDs) stay the same. "
                "Volume and yards unchanged. Blank = the model's.",
-    "Yds per carry / catch": "QB / RB: his rushing YARDS PER CARRY -- e.g. 5. WR / TE: his YARDS PER CATCH -- e.g. 13. "
-                             "Blank = the model's. Does not change how often he runs or catches, or his TDs.",
+    "Yds per carry / catch": "QB / RB: his rushing YARDS PER CARRY -- e.g. 5. WR / TE: his YARDS PER CATCH -- e.g. 13; the "
+                             "other pass catchers give up or take the yards, so his QB's yards stay the same. Blank = the model's. Does not change how often he runs or catches, or his TDs.",
     "QB pass TDs": "QBs only. His PASSING TDs -- e.g. 1.5. Blank = the model's. The change goes to his "
                    "receivers (WR / TE / RB) by their projected receiving TDs; rushing TDs unchanged.",
     "QB passing %": "QBs only. His PASSING YARDS AND TDs as a % of the model's -- 115 = 15% more, 85 = 15% "
                     "less. His receivers' yards and TDs move with it. Attempts and rushing unchanged.",
     "QB comp %": "QBs only. His COMPLETION % -- e.g. 65. Blank = the model's. His receivers' catches move with it; "
                  "yards, TDs, attempts and targets unchanged.",
+    "QB yds/comp": "QBs only. His passing YARDS PER COMPLETION -- e.g. 11. Blank = the model's. His receivers' yards move "
+                   "with it; completions, catches, TDs and attempts unchanged.",
     "QB INTs": "QBs only. His INTERCEPTIONS -- e.g. 0.6. Blank = the model's. Changes only his own line.",
 }
 KEY_FILL_IN = [   # (column, what to type, what it does, example)
@@ -878,7 +881,8 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "0.3  =  0.3 TDs (Marks-type back who rarely scores)"),
     ("Yds per carry / catch", "a number -- QB, RB, WR or TE rows",
      "QB / RB: his rushing YARDS PER CARRY. WR / TE: his YARDS PER CATCH. Changes his yards only -- not how "
-     "often he runs or catches (Set carries / Set targets / Call do that) and not his TDs. Blank = the model's.",
+     "often he runs or catches (Set carries / Set targets / Call do that) and not his TDs. WR / TE: the other pass "
+     "catchers give up or take the difference, so his QB's yards stay the same (QB yds/comp moves those). Blank = the model's.",
      "5  =  5 yards a run (QB / RB);  13  =  13 yards a catch (WR / TE)"),
     ("QB pass TDs", "a number -- QB rows only",
      "His PASSING TDs. The difference goes to his receivers -- WRs, TEs and backs -- in proportion to the "
@@ -893,6 +897,10 @@ KEY_FILL_IN = [   # (column, what to type, what it does, example)
      "His COMPLETION %. His completions become his attempts x this, and his receivers' catches move with them (never "
      "more than their targets). Yards, TDs, attempts and targets do not change -- use QB passing % for yards. "
      "Blank = the model's.", "65  =  completes 65% of his passes"),
+    ("QB yds/comp", "a number, 5 to 20 -- QB rows only",
+     "His passing YARDS PER COMPLETION. His yards become his completions x this, and his receivers' yards move with "
+     "them, each by his share. Completions, catches, TDs and attempts do not change. Blank = the model's.",
+     "11  =  11 yards a completion"),
     ("QB INTs", "a number -- QB rows only",
      "His INTERCEPTIONS (2 points off each). Nothing else changes. Blank = the model's.", "0.6  =  0.6 interceptions"),
     ("Teams tab: Wind (mph) / Rain (mm)", "a number",
@@ -1173,7 +1181,7 @@ def build(year, week, run_model=True):
     INPUT, INHFILL = PatternFill("solid", fgColor="E2EFDA"), PatternFill("solid", fgColor="375623")
     BOX = Border(*(Side(style="thin", color="A9D08E"),) * 4)
     INPUT_COLS = ("Your role", "Call")
-    QB_COLS = ("Set carries", "Yds per carry / catch", "QB pass TDs", "QB passing %", "Set targets", "Set TDs", "QB comp %", "QB INTs")   # input cells, EDIT_KEYS[3:] order
+    QB_COLS = ("Set carries", "Yds per carry / catch", "QB pass TDs", "QB passing %", "Set targets", "Set TDs", "QB comp %", "QB INTs", "QB yds/comp")   # input cells, EDIT_KEYS[3:] order
     DROP_COLS = ("Your role", "Call") + QB_COLS
     BF, BB = Font(name="Arial", size=10), Font(name="Arial", size=10, bold=True)
     WRAP = Alignment(wrap_text=True, vertical="top")
@@ -1237,6 +1245,8 @@ def build(year, week, run_model=True):
                                                 showErrorMessage=False),
                  "QB comp %": DataValidation(type="list", formula1=f'"{CPCTS}"', allow_blank=True,
                                              showErrorMessage=False),
+                 "QB yds/comp": DataValidation(type="list", formula1=f'"{YCMPS}"', allow_blank=True,
+                                               showErrorMessage=False),
                  "QB INTs": DataValidation(type="list", formula1=f'"{INTSV}"', allow_blank=True,
                                            showErrorMessage=False)}
         if not locked:
@@ -1264,14 +1274,14 @@ def build(year, week, run_model=True):
                                                   for k in ("rush", "ypc", "ptd", "ppct", "tgt", "tds"))
                 rush_v, ypc_v, ptd_v, ppct_v, tgt_v, tds_v = (_sheet_num(rush), _sheet_num(ypc), _sheet_num(ptd),
                                                               _sheet_num(ppct), _sheet_num(tgt), _sheet_num(tds))
-                cpct, ints = (s_.get("cpct") or "").strip(), (s_.get("ints") or "").strip()
+                cpct, ints, ycmp = ((s_.get(k) or "").strip() for k in ("cpct", "ints", "ycmp"))
                 st = status_of(pid)
                 out_ = pid not in base             # OUT and zeros until he gets a call
                 if out_:
                     bp, qp = 0.0, (qp if q else 0.0)
                 vals = {"Pos": g, "Model role": model_role.get(pid, "OUT" if out_ else "-"), "Player": name_of.get(pid, pid),
                         "Your role": role, "Call": call, "Set carries": rush_v, "Yds per carry / catch": ypc_v, "Set targets": tgt_v, "Set TDs": tds_v,
-                        "QB pass TDs": ptd_v, "QB passing %": ppct_v, "QB comp %": _sheet_num(cpct), "QB INTs": _sheet_num(ints),
+                        "QB pass TDs": ptd_v, "QB passing %": ppct_v, "QB comp %": _sheet_num(cpct), "QB yds/comp": _sheet_num(ycmp), "QB INTs": _sheet_num(ints),
                         "Note": note, "Status": st,
                         "Practice": practice_of(pid),
                         "Injury": (s_.get("injury") or inj.get(pid, {}).get("report_primary_injury")
@@ -1316,7 +1326,7 @@ def build(year, week, run_model=True):
                         if name in POS_COLS.get(g, ()):
                             dv.add(ws.cell(row, C[name]))
                     state[pid] = [role, call, note] + [_num_cell(ws.cell(row, C[n]).value) for n in QB_COLS]
-                if call or role or rush or ypc or ptd or ppct or tgt or tds or cpct or ints:
+                if call or role or rush or ypc or ptd or ppct or tgt or tds or cpct or ints or ycmp:
                     has_call = True
                     calls.append((tm, pid, vals, locked))
                     if not locked:
@@ -1330,12 +1340,12 @@ def build(year, week, run_model=True):
                                                                      f"{g}s, ignored"))
                             elif x and read_review.rush_number(x, zero=name in ("Set carries", "Set targets", "Set TDs")) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' is not a number -- ignored"))
-                        for name, x, k_ in (("QB comp %", cpct, "cpct"), ("QB INTs", ints, "ints")):
+                        for name, x, k_ in (("QB comp %", cpct, "cpct"), ("QB INTs", ints, "ints"), ("QB yds/comp", ycmp, "ycmp")):
                             if x and g != "QB":
                                 problems.append((tm, vals["Player"], f"{name} {x} on a {g} -- QBs only, ignored"))
                             elif x and read_review.qb_cell(x, k_) is None:
                                 problems.append((tm, vals["Player"], f"{name} '{x}' not usable ("
-                                                 f"{'30 to 90' if k_ == 'cpct' else '0 to 5'}) -- ignored"))
+                                                 f"{dict(cpct='30 to 90', ints='0 to 5', ycmp='5 to 20')[k_]}) -- ignored"))
                         if call and (rush or ypc) and (read_review.parse_rush(call) is not None
                                                        or read_review.parse_ypc(call) is not None):
                             problems.append((tm, vals["Player"], f"rushing in both Call ('{call}') and "
@@ -1522,6 +1532,7 @@ def build(year, week, run_model=True):
                  f"{v['QB pass TDs']} pass TDs" if v.get("QB pass TDs") is not None else "",
                  f"passing {v['QB passing %']}%" if v.get("QB passing %") is not None else "",
                  f"{v['QB comp %']}% completions" if v.get("QB comp %") is not None else "",
+                 f"{v['QB yds/comp']} yds/comp" if v.get("QB yds/comp") is not None else "",
                  f"{v['QB INTs']} INTs" if v.get("QB INTs") is not None else ""]
         return ", ".join(p for p in parts if p)
 

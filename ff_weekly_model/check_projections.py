@@ -447,6 +447,20 @@ def regression_tests(year=2026):
     res.append((abs(mo_["q"]["pass_cmp"] - mo_["w"]["rec"] - mo_["t"]["rec"]) < 1e-9 and mo_["q"]["pass_cmp"] > 21,
                 "QB completions follow his receivers' catches through the matchup step", f"{mo_['q']} {mo_['w']}"))
 
+    # QB yds/comp and yds/catch cells: his numbers land exactly and the team still adds up (2026-12-31)
+    import project as PJ
+    keep_ = PJ._QB_YCMP, PJ._QB_YPC_CALL
+    yo_ = {}
+    for nm_, yc_, yp_ in (("qb", {"q": 11.0}, {}), ("wr", {}, {"w": 14.0}), ("both", {"q": 11.0}, {"w": 14.0}), ("all", {}, {"w": 14.0, "t": 12.0})):
+        PJ._QB_YCMP, PJ._QB_YPC_CALL = yc_, yp_
+        yo_[nm_] = {"q": {"pass_cmp": 20.0, "pass_yds": 200.0, "pass_td": 1.0}, "w": {"rec": 12.0, "rec_yds": 130.0}, "t": {"rec": 8.0, "rec_yds": 70.0}}
+        with contextlib.redirect_stdout(io.StringIO()):
+            PJ.yards_calls(yo_[nm_], {k: "A" for k in "qwt"}, {"q": "QB", "w": "WR", "t": "TE"}, {})
+    PJ._QB_YCMP, PJ._QB_YPC_CALL = keep_
+    yl_ = {k: tuple(round(x, 1) for x in (v["q"]["pass_yds"], v["w"]["rec_yds"], v["t"]["rec_yds"])) for k, v in yo_.items()}
+    res.append((yl_ == {"qb": (220.0, 143.0, 77.0), "wr": (200.0, 168.0, 35.0), "both": (220.0, 168.0, 52.0), "all": (264.0, 168.0, 96.0)}
+                or yl_, "QB yds/comp and yds/catch calls land and the team's yards add up", f"{yl_}"))
+
     # "Look at" column: marked only when consensus and the season average are both on the same side of ours (2026-12-29)
     rm_ = [RB.ref_mark("RB", "TDs", .71, .84, 1.33), RB.ref_mark("RB", "TDs", .98, .74, .80), RB.ref_mark("RB", "TDs", .71, .84, .60),
            RB.ref_mark("WR", "Targets", 6.0, 7.5, 8.0), RB.ref_mark("WR", "Targets", 8.0, 7.0, 6.5), RB.ref_mark("TE", "TDs", .4, None, .2)]
