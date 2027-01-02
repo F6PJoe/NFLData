@@ -250,7 +250,7 @@ def fetch_position(pos, week, league_id, opponents):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--year", type=int, default=datetime.date.today().year)
+    ap.add_argument("--year", type=int, default=nfl_schedule.season_year())
     ap.add_argument("--week", type=int, default=None)
     ap.add_argument("--league-id", default="84385")
     ap.add_argument("--prefix", default="yahoo")
