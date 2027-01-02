@@ -34,6 +34,28 @@ Rating rightward shifted one column left. Every push script's target
 letter moved with it. If you're reading older code or notes that mention
 `H2` for Def Rating or `L2` for Proj, that's the pre-deletion layout.
 
+## The season year is NOT the calendar year
+`current_week.season_year()` returns `NFL_WEEK1_TUESDAY.year`. Every
+fetcher that takes a season (`fetch_schedule.py --season`,
+`fetch_def_rating.py`, `fetch_nflverse_epa.py`,
+`fetch_fantasypros_dst_ecr.py --year`) defaults to it.
+
+They used to default to `datetime.date.today().year`, which is right for
+four months and wrong from January 1st — 2026's week 17 is played in
+January 2027. On 2027-01-01 the FantasyPros fetch started asking for week
+17 of the **2027** season and got an empty board back, which looked for all
+the world like a FantasyPros outage; it failed the noon run that day and
+the 5am run the next. The week-18 Tuesday run would have been far worse:
+`fetch_schedule.py` answers "No games found for 2027 week 18", so there is
+no team list, and both play-by-play fetchers would have 404'd on
+`play_by_play_2027.csv.gz`. The whole final-week board would have
+collapsed.
+
+`NFL_WEEK1_TUESDAY` already pins the season and is the one line updated
+each preseason, so derive from it and never from the clock. If you add a
+fetcher that takes a year, import `season_year` — do not reach for
+`today().year`.
+
 ## Weekly refresh order
 ```
 python fetch_schedule.py --week N && python push_schedule_to_sheet.py

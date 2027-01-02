@@ -57,6 +57,7 @@ import os
 import pandas as pd
 
 from fetch_nflverse_epa import fetch_pbp
+from current_week import season_year
 from team_names import normalize
 
 PRESEASON_FILE = "preseason_def_ranks.csv"
@@ -171,7 +172,7 @@ def build_rows(plays, preseason):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--year", type=int, default=datetime.date.today().year)
+    ap.add_argument("--year", type=int, default=season_year())
     ap.add_argument("--out", default="def_rating.csv")
     args = ap.parse_args()
 

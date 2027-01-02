@@ -35,7 +35,7 @@ import os
 import pandas as pd
 import requests
 
-from current_week import current_week
+from current_week import current_week, season_year
 from team_names import normalize
 
 SCHEDULE_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv.gz"
@@ -141,7 +141,7 @@ def build_rows(games, season, week):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--week", type=int, default=None)
-    ap.add_argument("--season", type=int, default=datetime.date.today().year)
+    ap.add_argument("--season", type=int, default=season_year())
     ap.add_argument("--out", default="schedule.csv")
     args = ap.parse_args()
 

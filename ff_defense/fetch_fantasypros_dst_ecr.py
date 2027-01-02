@@ -24,11 +24,12 @@ Requires: requests
 
 import argparse
 import csv
+import time
 import datetime
 
 import requests
 
-from current_week import teams_playing
+from current_week import teams_playing, season_year
 
 CONSENSUS_URL = "https://partners.fantasypros.com/api/v1/consensus-rankings.php"
 HEADERS = {"User-Agent": "Mozilla/5.0 (personal rankings consensus tool)"}
@@ -71,17 +72,34 @@ def write_csv(rows, out_file):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--week", type=int, required=True)
-    ap.add_argument("--year", type=int, default=datetime.date.today().year)
+    ap.add_argument("--year", type=int, default=season_year())
     ap.add_argument("--out", default="fantasypros_dst_ecr.csv")
     args = ap.parse_args()
 
     rows = fetch_rows(args.year, args.week)
+    # Retry a short or empty board. FantasyPros republishes the weekly
+    # consensus in place, and during that window the endpoint answers 200
+    # with zero players and total_experts=0 -- it looks like a working API
+    # with nothing in it. That took down the noon run of 2027-01-01 and the
+    # 5am run of 2027-01-02; by 10am the same call returned all 32 teams and
+    # 36 experts. Nothing about the response distinguishes "rebuilding" from
+    # "this week was never published", so the only option is to look again.
     expected = teams_playing()
+    for attempt in range(3):
+        if len(rows) >= expected:
+            break
+        wait = 5 * (attempt + 1)
+        print(f"[retry] found {len(rows)} of {expected} expected teams "
+              f"(experts={0 if not rows else 'n/a'}) -- attempt {attempt + 1}/3, "
+              f"waiting {wait}s.")
+        time.sleep(wait)
+        rows = fetch_rows(args.year, args.week)
+
     if len(rows) < expected:
         raise SystemExit(
             f"Only found {len(rows)} D/ST rows -- expected {expected} playing "
-            "this week. FantasyPros' API may have changed, or this week isn't "
-            "published yet."
+            "this week, after 3 attempts. FantasyPros' API may have changed, "
+            "or this week isn't published yet."
         )
 
     write_csv(rows, args.out)

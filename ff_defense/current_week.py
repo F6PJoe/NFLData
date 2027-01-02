@@ -22,6 +22,23 @@ NFL_WEEK1_TUESDAY = datetime.date(2026, 9, 8)  # <-- update each new season
 ET = ZoneInfo("America/New_York")
 
 
+def season_year():
+    """The NFL season year -- NOT the calendar year.
+
+    A season spans the new year: 2026's week 17 is played in January 2027.
+    Four fetchers used to default to datetime.date.today().year, which was
+    right for four months and wrong from January 1st. On 2027-01-01 the
+    FantasyPros fetch started asking for week 17 of the 2027 season and got
+    an empty board back; it looked exactly like a FantasyPros outage. Worse,
+    the Tuesday week-18 run would have asked nflverse for the 2027 schedule
+    and play_by_play_2027.csv.gz -- no team list, no ratings, nothing.
+
+    NFL_WEEK1_TUESDAY already pins the season, and it's the one line that
+    gets updated each year, so derive it from there rather than the clock.
+    """
+    return NFL_WEEK1_TUESDAY.year
+
+
 def current_week(today=None):
     today = today or datetime.date.today()
     days_since = (today - NFL_WEEK1_TUESDAY).days

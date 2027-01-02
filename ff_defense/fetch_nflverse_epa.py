@@ -52,6 +52,7 @@ import os
 import pandas as pd
 import requests
 
+from current_week import season_year
 from team_names import normalize
 
 PBP_URL = "https://github.com/nflverse/nflverse-data/releases/download/pbp/play_by_play_{year}.csv.gz"
@@ -137,7 +138,7 @@ def build_rows(plays):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--year", type=int, default=datetime.date.today().year)
+    ap.add_argument("--year", type=int, default=season_year())
     ap.add_argument("--out", default="nflverse_epa.csv")
     args = ap.parse_args()
 
