@@ -67,12 +67,26 @@ def _detect_week(teams_data):
     return min(live) if live else max(last_game)
 
 
-def get_schedule(year, week=None, json_file=None):
+def season_year(today=None):
+    """The NFL season a date belongs to.
+
+    A season that kicks off in September runs into January and February, so
+    through the end of February the current season is still the previous
+    calendar year. Defaulting to date.today().year instead meant every fetcher
+    asked ESPN for season 2027 on New Year's Day and got a 404.
+    """
+    today = today or datetime.date.today()
+    return today.year - 1 if today.month <= 2 else today.year
+
+
+def get_schedule(year=None, week=None, json_file=None):
     """Return (week_number, {team_abbr: opp_abbr}).
 
     Teams on bye are absent from the opponents dict — fetchers should default
     to "" for those players.
     """
+    if year is None:
+        year = season_year()
     data = _load_schedule_data(year, json_file)
     teams = data.get("settings", {}).get("proTeams", []) or data.get("proTeams", [])
 

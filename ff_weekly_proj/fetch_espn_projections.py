@@ -183,7 +183,7 @@ def parse(data, year, week, opponents):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--year", type=int, default=datetime.date.today().year)
+    ap.add_argument("--year", type=int, default=nfl_schedule.season_year())
     ap.add_argument("--week", type=int, default=None)
     ap.add_argument("--prefix", default="espn")
     ap.add_argument("--json-file", dest="players_json_file")
